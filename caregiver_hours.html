@@ -1512,6 +1512,38 @@ var dhSearch='';
 var dhWeekDataCache=null;
 var dhTrendLoading=false;
 var dhWeeksBack=12;
+// Desired-hours history (workbook r11, Tory 11/30). caregiver_hours gives TODAY's
+// profile hours for every past week; desired_history is Viv's availability change
+// log, so each week can show the desired hours that were on record then.
+var dhHist=null, dhHistP=null, dhCgList=[], dhPicked='';
+function dhLoadHist(){
+  if(!dhHistP)dhHistP=_authFetch(API+'?endpoint=desired_history')
+    .then(function(r){return r.ok?r.json():null;})
+    .then(function(d){dhHist=(d&&d.byId)?d:null;return dhHist;})
+    .catch(function(){return null;});
+  return dhHistP;
+}
+var trendIcon=function(t){return t==='up'?'📈':t==='down'?'📉':'➡️';};
+var trendColor=function(t){return t==='up'?'var(--green)':t==='down'?'var(--red)':'var(--text3)';};
+function dhEntry(id){return dhHist&&dhHist.byId?dhHist.byId[String(id)]:null;}
+// Desired hours on record on a day: the "after" of the last change on or before
+// it; before the first change, that change's "before"; no log entry, today's value.
+function dhDesiredAt(id,day){
+  var e=dhEntry(id); if(!e)return null;
+  var ch=e.changes||[];
+  for(var i=ch.length-1;i>=0;i--){if(ch[i].date<=day&&ch[i].after!=null)return ch[i].after;}
+  for(var j=0;j<ch.length;j++){if(ch[j].date>day&&ch[j].before!=null)return ch[j].before;}
+  return e.current;
+}
+function dhWeekEnd(ws){var d=new Date(ws+'T12:00:00');d.setDate(d.getDate()+6);return fmtDate(d);}
+function dhEsc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+// Desired and % of desired for one week, using the on-record value when known.
+function dhWeekView(w){
+  var d=(w.rec!=null)?w.rec:w.base;
+  var acc=(w.scheduled||0)+(w.pto||0);
+  var hap=d>0?Math.min(acc/d,1):1;
+  return {desired:d,hap:hap,bucket:hap<0.25?'0-25':hap<0.5?'25-50':hap<0.75?'50-75':'75-100'};
+}
 
 function renderDHTrend(){
   document.getElementById('ct').innerHTML='<div class="loading"><div class="spin"></div>Loading desired hours trend ('+dhWeeksBack+' weeks)...<br><span style="font-size:11px;color:var(--text3);margin-top:8px;display:block">Fetching weekly snapshots. This may take a while.</span></div>';
@@ -1537,11 +1569,11 @@ function renderDHTrend(){
         .then(function(d){
           weekData[idx]={week:w.start,data:d};
           completed++;
-          if(completed===weeks.length)renderDHTrendUI(weekData.filter(Boolean));
+          if(completed===weeks.length)dhLoadHist().then(function(){renderDHTrendUI(weekData.filter(Boolean));});
         })
         .catch(function(){
           errors++;completed++;
-          if(completed===weeks.length)renderDHTrendUI(weekData.filter(Boolean));
+          if(completed===weeks.length)dhLoadHist().then(function(){renderDHTrendUI(weekData.filter(Boolean));});
         });
     },idx*200);
   });
@@ -1670,10 +1702,11 @@ function renderDHTrendUI(weekData){
     if(globalMCE)cgs=cgs.filter(function(c){return(c.assignee||c.adminName||'')===globalMCE;});
     cgs.forEach(function(c){
       var key=c.id||c.name;
-      if(!cgTrends[key])cgTrends[key]={name:c.name,assignee:c.assignee||c.adminName||'',market:c.market||'',state:c.state||'',hireDate:c.hireDate||null,availWindows:c.availWindows,weeks:[]};
+      if(!cgTrends[key])cgTrends[key]={id:c.id,name:c.name,assignee:c.assignee||c.adminName||'',market:c.market||'',state:c.state||'',hireDate:c.hireDate||null,availWindows:c.availWindows,weeks:[]};
       if(!cgTrends[key].hireDate&&c.hireDate)cgTrends[key].hireDate=c.hireDate;
       if(!cgTrends[key].availWindows&&c.availWindows)cgTrends[key].availWindows=c.availWindows;
-      cgTrends[key].weeks.push({week:wd.week,happiness:c.happiness,scheduled:c.scheduledHrs,desired:c.desiredHrs,bucket:c.bucket});
+      cgTrends[key].weeks.push({week:wd.week,happiness:c.happiness,scheduled:c.scheduledHrs,desired:c.desiredHrs,bucket:c.bucket,
+        base:c.baseDesiredHrs,pto:c.ptoHrs||0,rec:c.id?dhDesiredAt(c.id,dhWeekEnd(wd.week)):null});
     });
   });
 
@@ -1704,17 +1737,27 @@ function renderDHTrendUI(weekData){
   // Sort: most critical first (lowest happiness, then declining trend)
   cgList.sort(function(a,b){return a.currentHappiness-b.currentHappiness||a.trendDiff-b.trendDiff;});
 
-  var trendIcon=function(t){return t==='up'?'📈':t==='down'?'📉':'➡️';};
-  var trendColor=function(t){return t==='up'?'var(--green)':t==='down'?'var(--red)':'var(--text3)';};
 
+  dhCgList=cgList;
+  html+=dhPickerHTML();
   html+='<div class="fc"><div class="ct">Individual Caregiver Trends</div>';
-  html+='<input class="srch" type="text" placeholder="Search caregiver name..." value="'+(dhSearch||'')+'" oninput="dhSearch=this.value;renderDHTrendUI(dhWeekDataCache)" style="margin-bottom:10px">';
-  var dhShown=cgList;
+  html+='<input class="srch" type="text" placeholder="Search caregiver name..." value="'+dhEsc(dhSearch)+'" oninput="dhSearch=this.value;dhRenderList()" style="margin-bottom:10px">';
+  html+='<div id="dh-list"></div></div>';
+  document.getElementById('ct').innerHTML=html;
+  dhRenderList();
+  if(dhPicked)dhPick(dhPicked);
+}
+
+// Re-renders only the list, so typing in the search box keeps focus.
+function dhRenderList(){
+  var el=document.getElementById('dh-list'); if(!el)return;
+  var html='';
+  var dhShown=dhCgList;
   if(dhSearch){
     var dq=dhSearch.toLowerCase();
     dhShown=dhShown.filter(function(c){return c.name.toLowerCase().includes(dq);});
   }
-  html+='<div style="font-size:11px;color:var(--text3);margin-bottom:8px">'+fn(dhShown.length)+' caregivers. Click a row for weekly detail.</div>';
+  html+='<div style="font-size:11px;color:var(--text3);margin-bottom:8px">'+fn(dhShown.length)+' caregivers. Click a row for weekly detail, or pick a name above for a chart.</div>';
 
   dhShown.slice(0,200).forEach(function(cg,idx){
     var rid='dh-cg-'+idx;
@@ -1752,16 +1795,108 @@ function renderDHTrendUI(weekData){
       html+='<tr'+(hireInWeek?' style="background:var(--bg2)"':'')+'>';
       html+='<td>'+wLabel+(hireInWeek?' <span class="bdg" style="background:var(--purple);color:#fff">hired</span>':'')+'</td>';
       html+='<td>'+fh(w.scheduled)+'</td>';
-      html+='<td>'+fh(w.desired)+'</td>';
-      html+='<td><span class="bdg '+hapBdg(w.happiness)+'">'+Math.round(w.happiness*100)+'%</span></td>';
-      html+='<td>'+w.bucket+'</td>';
+      var wv=dhWeekView(w);
+      html+='<td>'+fh(wv.desired)+'</td>';
+      html+='<td><span class="bdg '+hapBdg(wv.hap)+'">'+Math.round(wv.hap*100)+'%</span></td>';
+      html+='<td>'+wv.bucket+'</td>';
       html+='</tr>';
     });
     html+='</tbody></table></div></div>';
   });
+  el.innerHTML=html;
+}
+
+function dhPickerHTML(){
+  var names={};dhCgList.forEach(function(c){names[c.name]=1;});
+  var opts=Object.keys(names).sort().map(function(n){return '<option value="'+dhEsc(n)+'">';}).join('');
+  var html='<div class="fc"><div class="ct">One caregiver over time</div>';
+  html+='<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Pick a caregiver to see the hours they worked each week against the desired hours they had on record that week.</div>';
+  html+='<input class="srch" list="dh-names" placeholder="Type or pick a caregiver name..." value="'+dhEsc(dhPicked)+'" onchange="dhPick(this.value)" style="margin-bottom:10px">';
+  html+='<datalist id="dh-names">'+opts+'</datalist><div id="dh-one"></div></div>';
+  return html;
+}
+
+function dhPick(name){
+  dhPicked=String(name||'').trim();
+  var el=document.getElementById('dh-one'); if(!el)return;
+  if(!dhPicked){el.innerHTML='';return;}
+  var q=dhPicked.toLowerCase();
+  var cg=dhCgList.find(function(c){return c.name.toLowerCase()===q;})||
+         dhCgList.find(function(c){return c.name.toLowerCase().indexOf(q)>=0;});
+  if(!cg){el.innerHTML='<div style="font-size:12px;color:var(--text3)">No caregiver by that name in this view. Check the state and MCE filters.</div>';return;}
+  var weeks=cg.weeks.map(function(w){var v=dhWeekView(w);return {week:w.week,sched:w.scheduled||0,pto:w.pto||0,desired:v.desired,hap:v.hap,rec:w.rec};});
+  var hist=dhEntry(cg.id);
+  var first=weeks[0].week, last=dhWeekEnd(weeks[weeks.length-1].week);
+  var inWin=hist?(hist.changes||[]).filter(function(c){return c.date>=first&&c.date<=last;}):[];
+  var html='';
+  var meta=[];
+  if(cg.assignee)meta.push(cg.assignee); if(cg.market)meta.push(cg.market);
+  if(cg.hireDate)meta.push('hired '+new Date(cg.hireDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}));
+  var _av=availSummary(cg); if(_av!==null)meta.push('avail: '+_av);
+  html+='<div style="font-size:14px;font-weight:600">'+dhEsc(cg.name)+'</div>';
+  html+='<div style="font-size:11px;color:var(--text3);margin:2px 0 10px">'+dhEsc(meta.join(' · '))+'</div>';
+  var avgS=weeks.reduce(function(s,w){return s+w.sched+w.pto;},0)/weeks.length;
+  var avgD=weeks.reduce(function(s,w){return s+w.desired;},0)/weeks.length;
+  html+='<div class="kg">';
+  html+='<div class="kpi"><div class="kl">Worked, avg per week</div><div class="kv b">'+fh(avgS)+'</div><div class="ks">incl. PTO, '+weeks.length+' weeks</div></div>';
+  html+='<div class="kpi"><div class="kl">Desired, avg per week</div><div class="kv p">'+fh(avgD)+'</div><div class="ks">as on record each week</div></div>';
+  html+='<div class="kpi"><div class="kl">Getting</div><div class="kv '+(avgD>0&&avgS/avgD>=0.75?'g':avgD>0&&avgS/avgD>=0.5?'a':'r')+'">'+(avgD>0?Math.round(Math.min(avgS/avgD,1)*100)+'%':'—')+'</div><div class="ks">of desired hours</div></div>';
+  html+='<div class="kpi"><div class="kl">Availability changes</div><div class="kv">'+inWin.length+'</div><div class="ks">in these weeks</div></div>';
   html+='</div>';
 
-  document.getElementById('ct').innerHTML=html;
+  // Chart: bars = hours worked (PTO lighter on top); purple step line = desired on record.
+  var W=900,H=260,P={t:20,r:20,b:40,l:44},cW=W-P.l-P.r,cH=H-P.t-P.b,n=weeks.length;
+  var ymax=Math.max(10,Math.max.apply(null,weeks.map(function(w){return Math.max(w.sched+w.pto,w.desired);}))*1.15);
+  var bw=cW/n, y=function(v){return P.t+cH-(v/ymax)*cH;};
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;max-height:300px" xmlns="http://www.w3.org/2000/svg">';
+  for(var g=0;g<=4;g++){var gv=ymax*g/4,gy=y(gv);svg+='<line x1="'+P.l+'" x2="'+(W-P.r)+'" y1="'+gy+'" y2="'+gy+'" stroke="var(--border)"/><text x="'+(P.l-6)+'" y="'+(gy+4)+'" text-anchor="end" font-size="10" fill="var(--text3)">'+Math.round(gv)+'h</text>';}
+  var line='';
+  weeks.forEach(function(w,i){
+    var x=P.l+i*bw, bx=x+bw*0.18, bwid=bw*0.64;
+    var ys=y(w.sched), yp=y(w.sched+w.pto);
+    svg+='<rect x="'+bx+'" y="'+ys+'" width="'+bwid+'" height="'+(P.t+cH-ys)+'" rx="2" fill="var(--blue)" opacity=".85"><title>'+w.week+': '+fh(w.sched)+' worked'+(w.pto?', '+fh(w.pto)+' PTO':'')+', '+fh(w.desired)+' desired</title></rect>';
+    if(w.pto>0)svg+='<rect x="'+bx+'" y="'+yp+'" width="'+bwid+'" height="'+(ys-yp)+'" rx="2" fill="var(--blue)" opacity=".3"/>';
+    var yd=y(w.desired);
+    line+=(i?' L':'M')+x+' '+yd+' L'+(x+bw)+' '+yd;
+    if(i%Math.ceil(n/12)===0)svg+='<text x="'+(x+bw/2)+'" y="'+(H-P.b+16)+'" text-anchor="middle" font-size="10" fill="var(--text3)">'+new Date(w.week+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</text>';
+  });
+  svg+='<path d="'+line+'" fill="none" stroke="var(--purple)" stroke-width="2.5"/>';
+  inWin.forEach(function(c){
+    var idx=weeks.findIndex(function(w){return c.date>=w.week&&c.date<=dhWeekEnd(w.week);});
+    if(idx<0||c.after==null)return;
+    svg+='<circle cx="'+(P.l+idx*bw)+'" cy="'+y(c.after)+'" r="5" fill="var(--purple)" stroke="#fff" stroke-width="1.5"><title>'+c.date+': desired '+(c.before==null?'?':c.before)+'h → '+c.after+'h</title></circle>';
+  });
+  svg+='</svg>';
+  html+='<div style="display:flex;gap:16px;font-size:11px;color:var(--text2);margin:6px 0">'+
+    '<span><span style="display:inline-block;width:10px;height:10px;background:var(--blue);border-radius:2px;vertical-align:-1px"></span> Hours worked</span>'+
+    '<span><span style="display:inline-block;width:10px;height:10px;background:var(--blue);opacity:.3;border-radius:2px;vertical-align:-1px"></span> PTO</span>'+
+    '<span><span style="display:inline-block;width:14px;height:3px;background:var(--purple);vertical-align:3px"></span> Desired hours on record</span>'+
+    '<span><span style="display:inline-block;width:9px;height:9px;background:var(--purple);border-radius:50%;vertical-align:-1px"></span> Availability changed</span></div>';
+  html+=svg;
+
+  // What the change log says.
+  if(!dhHist){
+    html+='<div style="font-size:11px;color:var(--text3);margin-top:8px">Availability history is not available right now, so desired hours show today\'s Viv value for every week.</div>';
+  } else if(!hist||!(hist.changes||[]).length){
+    html+='<div style="font-size:11px;color:var(--text3);margin-top:8px">No availability changes are logged in Viv for this caregiver'+(hist&&hist.ambiguous?' (another caregiver has the same name, so the log can\'t be matched)':'')+'. Desired hours show today\'s Viv value.</div>';
+  } else {
+    var ch=hist.changes.slice(-8).reverse();
+    html+='<div style="font-size:12px;font-weight:500;margin:10px 0 4px">Availability changes in Viv'+(hist.changes.length>8?' (latest 8 of '+hist.changes.length+')':'')+'</div>';
+    html+='<table class="tbl" style="font-size:11px"><thead><tr><th style="text-align:left">Date</th><th>Desired before</th><th>Desired after</th><th>Change</th></tr></thead><tbody>';
+    ch.forEach(function(c){
+      var d=(c.before!=null&&c.after!=null)?c.after-c.before:null;
+      html+='<tr><td>'+new Date(c.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+'</td><td>'+(c.before==null?'—':fh(c.before))+'</td><td>'+(c.after==null?'—':fh(c.after))+'</td><td style="color:'+(d>0?'var(--green)':d<0?'var(--red)':'var(--text3)')+'">'+(d==null?'—':(d>0?'+':'')+fh(d))+'</td></tr>';
+    });
+    html+='</tbody></table>';
+  }
+
+  html+='<div style="font-size:12px;font-weight:500;margin:12px 0 4px">Week by week</div>';
+  html+='<table class="tbl" style="font-size:11px"><thead><tr><th style="text-align:left">Week of</th><th>Worked</th><th>PTO</th><th>Desired on record</th><th>Getting</th></tr></thead><tbody>';
+  weeks.slice().reverse().forEach(function(w){
+    html+='<tr><td>'+new Date(w.week+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit'})+'</td><td>'+fh(w.sched)+'</td><td>'+(w.pto?fh(w.pto):'—')+'</td><td>'+fh(w.desired)+'</td><td><span class="bdg '+hapBdg(w.hap)+'">'+Math.round(w.hap*100)+'%</span></td></tr>';
+  });
+  html+='</tbody></table>';
+  el.innerHTML=html;
 }
 
 // Auto-load this week
