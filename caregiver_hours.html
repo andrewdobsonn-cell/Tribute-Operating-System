@@ -395,19 +395,23 @@ function populateMCEDropdown(){
 
 function aggregateGroup(cgs){
   var total=cgs.length;
-  // On-leave caregivers stay in headcount but are excluded from utilization,
-  // the hours gap, and desired/scheduled totals so they don't drag the numbers.
+  // On-leave caregivers stay in headcount (total) but are excluded from every
+  // other figure: utilization, the hours gap, desired/scheduled totals, and all
+  // of the happiness metrics (buckets, average, 75%+ goal, unhappy share).
+  // Anything shown as a share of caregivers divides by `active`, not `total`.
   var active=cgs.filter(function(c){return !c.onLeave;});
-  var onLeave=total-active.length;
+  var n=active.length;
+  var onLeave=total-n;
   var desired=active.reduce(function(s,c){return s+c.desiredHrs},0);
   var scheduled=active.reduce(function(s,c){return s+c.scheduledHrs},0);
-  var b0=cgs.filter(function(c){return c.bucket==='0-25'}).length;
-  var b25=cgs.filter(function(c){return c.bucket==='25-50'}).length;
-  var b50=cgs.filter(function(c){return c.bucket==='50-75'}).length;
-  var b75=cgs.filter(function(c){return c.bucket==='75-100'}).length;
-  var avgH=total>0?cgs.reduce(function(s,c){return s+c.happiness},0)/total:0;
+  var b0=active.filter(function(c){return c.bucket==='0-25'}).length;
+  var b25=active.filter(function(c){return c.bucket==='25-50'}).length;
+  var b50=active.filter(function(c){return c.bucket==='50-75'}).length;
+  var b75=active.filter(function(c){return c.bucket==='75-100'}).length;
+  var avgH=n>0?active.reduce(function(s,c){return s+c.happiness},0)/n:0;
   var gap=active.reduce(function(s,c){return s+Math.max(0,c.desiredHrs-c.scheduledHrs)},0);
-  return{total,onLeave,desired,scheduled,b0,b25,b50,b75,avgH,gap,util:desired>0?scheduled/desired:0,goal75:total>0?b75/total:0};
+  var unhappy=active.filter(function(c){return c.scheduledHrs<c.desiredHrs}).length;
+  return{total,active:n,onLeave,desired,scheduled,b0,b25,b50,b75,avgH,gap,unhappy,unhappyPct:n>0?unhappy/n:0,util:desired>0?scheduled/desired:0,goal75:n>0?b75/n:0};
 }
 
 function stackBar(b0,b25,b50,b75,total,h){
@@ -460,8 +464,8 @@ function renderOverview(){
   if(agg.onLeave>0)html+=' <span style="color:var(--text2)">'+fn(agg.onLeave)+' on leave, excluded from utilization &amp; gap.</span>';
   html+='</div>';
 
-  var unhappy=cgs.filter(function(c){return !c.onLeave&&c.scheduledHrs<c.desiredHrs}).length;
-  var unhappyPct=agg.total>0?unhappy/agg.total:0;
+  var unhappy=agg.unhappy;
+  var unhappyPct=agg.unhappyPct;
   html+='<div class="kg">';
   html+='<div class="kpi"><div class="kl">Total Caregivers</div><div class="kv p">'+fn(agg.total)+'</div><div class="ks">'+navLabel()+' &middot; everyone on the roster, incl. on leave</div></div>';
   html+='<div class="kpi"><div class="kl">Active Caregivers</div><div class="kv b">'+fn(agg.total-agg.onLeave)+'</div><div class="ks">'+(agg.onLeave>0?fn(agg.onLeave)+' on leave or temp unavailable, not counted':'Nobody on leave this week')+'</div></div>';
@@ -473,7 +477,7 @@ function renderOverview(){
   html+='</div>';
 
   html+='<div class="fc"><div class="ct">Happiness distribution</div>';
-  html+=stackBar(agg.b0,agg.b25,agg.b50,agg.b75,agg.total,20);
+  html+=stackBar(agg.b0,agg.b25,agg.b50,agg.b75,agg.active,20);
   html+='<div style="display:flex;gap:16px;margin-top:10px;font-size:11px;flex-wrap:wrap">';
   html+='<span><span style="display:inline-block;width:10px;height:10px;background:var(--red);opacity:.55;border-radius:2px;margin-right:4px;vertical-align:middle"></span>0-25%: '+agg.b0+'</span>';
   html+='<span><span style="display:inline-block;width:10px;height:10px;background:var(--red);border-radius:2px;margin-right:4px;vertical-align:middle"></span>25-50%: '+agg.b25+'</span>';
@@ -714,7 +718,7 @@ function renderTypes(){
     var col=TYPE_COLORS[type];
     html+='<div class="type-card">';
     html+='<div class="type-header"><div><div class="type-name">'+TYPE_ICONS[type]+' '+type+'</div><div style="font-size:11px;color:var(--text3);margin-top:2px">'+fn(a.total)+' caregivers</div></div><span class="bdg '+(a.goal75>=0.9?'bg':a.goal75>=0.7?'ba':'br')+'">'+fp(a.goal75)+'</span></div>';
-    html+=stackBar(a.b0,a.b25,a.b50,a.b75,a.total,12);
+    html+=stackBar(a.b0,a.b25,a.b50,a.b75,a.active,12);
     html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px">';
     html+='<div><div style="font-size:10px;color:var(--text2);font-weight:700;text-transform:uppercase;letter-spacing:.06em">Utilization</div><div style="font-size:16px;font-weight:500;color:'+(a.util>=0.85?'var(--green)':a.util>=0.7?'var(--amber)':'var(--red)')+'">'+fp(a.util)+'</div></div>';
     html+='<div><div style="font-size:10px;color:var(--text2);font-weight:700;text-transform:uppercase;letter-spacing:.06em">Hours Gap</div><div style="font-size:16px;font-weight:500;color:var(--red)">'+fn(Math.round(a.gap))+'h</div></div>';
@@ -812,7 +816,7 @@ function renderMCE(){
     html+='<div class="mce-block">';
     html+='<div class="mce-hdr" onclick="toggleMCE(\''+id+'\')"><div style="display:flex;align-items:center;gap:10px"><div id="'+id+'-arr" style="font-size:10px;color:var(--text3)">&#9654;</div><div><div style="font-size:13px;font-weight:500">'+mce.name+'</div><div style="font-size:11px;color:var(--text3);margin-top:1px">Manager of Caregiver Excellence &middot; '+a.total+' caregivers &middot; '+fn(Math.round(a.scheduled))+'h / '+fn(Math.round(a.desired))+'h &middot; <span style="color:'+(a.gap>0?'var(--red)':'var(--green)')+';font-weight:600">gap '+fn(Math.round(a.gap))+'h</span></div></div></div>';
     html+='<div style="display:flex;align-items:center;gap:10px"><div style="font-size:11px;color:var(--text3)"><span style="color:var(--red)">'+(a.b0+a.b25)+' unhappy</span> &middot; <span style="color:var(--amber)">'+a.b50+' mid</span> &middot; <span style="color:var(--green)">'+a.b75+' happy</span></div><span class="bdg '+(a.goal75>=0.9?'bg':a.goal75>=0.7?'ba':'br')+'">'+fp(a.goal75)+'</span></div></div>';
-    html+='<div style="padding:0 18px 10px">'+stackBar(a.b0,a.b25,a.b50,a.b75,a.total,12)+'</div>';
+    html+='<div style="padding:0 18px 10px">'+stackBar(a.b0,a.b25,a.b50,a.b75,a.active,12)+'</div>';
     html+='<div id="'+id+'" class="mce-body">';
     html+='<table class="tbl"><thead><tr><th>Caregiver</th><th>Market</th><th>Type</th><th>Happiness</th><th>Scheduled</th><th>Desired</th><th>Gap</th><th>PTO</th></tr></thead><tbody>';
     mce.cgs.forEach(function(c){
@@ -895,7 +899,7 @@ function renderTributeSecure(){
 
   // Happiness distribution
   html+='<div class="fc"><div class="ct">Happiness Distribution &mdash; Tribute Secure</div>';
-  html+=stackBar(agg.b0,agg.b25,agg.b50,agg.b75,agg.total,16);
+  html+=stackBar(agg.b0,agg.b25,agg.b50,agg.b75,agg.active,16);
   html+='<div style="display:flex;gap:16px;margin-top:8px;font-size:11px">';
   html+='<span style="color:var(--red)">0-25%: '+agg.b0+'</span>';
   html+='<span style="color:var(--red)">25-50%: '+agg.b25+'</span>';
@@ -1231,7 +1235,7 @@ function renderNewHires(){
 
   // Happiness distribution
   html+='<div class="fc"><div class="ct">Happiness distribution &mdash; first 90 days</div>';
-  html+=stackBar(agg.b0,agg.b25,agg.b50,agg.b75,agg.total,16);
+  html+=stackBar(agg.b0,agg.b25,agg.b50,agg.b75,agg.active,16);
   html+='<div style="display:flex;gap:16px;margin-top:8px;font-size:11px">';
   html+='<span style="color:var(--red)">Critical (0-25%): '+agg.b0+'</span>';
   html+='<span style="color:var(--red)">Low (25-50%): '+agg.b25+'</span>';
@@ -1249,7 +1253,7 @@ function renderNewHires(){
     html+='<div class="ct" style="margin:0">'+phase+' &mdash; '+phaseCgs.length+' caregivers</div>';
     html+='<span class="bdg '+(pa.goal75>=0.9?'bg':pa.goal75>=0.7?'ba':'br')+'">'+fp(pa.goal75)+' at 75%+</span>';
     html+='</div>';
-    html+=stackBar(pa.b0,pa.b25,pa.b50,pa.b75,pa.total,10);
+    html+=stackBar(pa.b0,pa.b25,pa.b50,pa.b75,pa.active,10);
     html+='<table class="tbl" style="margin-top:10px"><thead><tr><th>Caregiver</th><th>Market</th><th>Type</th><th>MCE</th><th>Days Hired</th><th>Happiness</th><th>Scheduled</th><th>Desired</th><th>Gap</th></tr></thead><tbody>';
     phaseCgs.forEach(function(c){
       var pct=Math.round(c.happiness*100);
