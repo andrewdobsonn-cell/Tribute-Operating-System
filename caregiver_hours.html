@@ -1840,7 +1840,9 @@ function dhPick(name){
   html+='<div class="kg">';
   html+='<div class="kpi"><div class="kl">Worked, avg per week</div><div class="kv b">'+fh(avgS)+'</div><div class="ks">incl. PTO, '+weeks.length+' weeks</div></div>';
   html+='<div class="kpi"><div class="kl">Desired, avg per week</div><div class="kv p">'+fh(avgD)+'</div><div class="ks">as on record each week</div></div>';
-  html+='<div class="kpi"><div class="kl">Getting</div><div class="kv '+(avgD>0&&avgS/avgD>=0.75?'g':avgD>0&&avgS/avgD>=0.5?'a':'r')+'">'+(avgD>0?Math.round(Math.min(avgS/avgD,1)*100)+'%':'—')+'</div><div class="ks">of desired hours</div></div>';
+  // Average of the weekly % (each week capped at 100%), so a run of full weeks can't hide empty ones.
+  var avgH=weeks.reduce(function(s,w){return s+w.hap;},0)/weeks.length;
+  html+='<div class="kpi"><div class="kl">Getting, avg week</div><div class="kv '+(avgH>=0.75?'g':avgH>=0.5?'a':'r')+'">'+Math.round(avgH*100)+'%</div><div class="ks">of desired hours</div></div>';
   html+='<div class="kpi"><div class="kl">Availability changes</div><div class="kv">'+inWin.length+'</div><div class="ks">in these weeks</div></div>';
   html+='</div>';
 
