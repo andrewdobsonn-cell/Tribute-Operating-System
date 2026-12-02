@@ -20,11 +20,18 @@
 
   var DAY_MAP = {'su':0,'sun':0,'sunday':0,'m':1,'mo':1,'mon':1,'monday':1,'t':2,'tu':2,'tue':2,'tues':2,'tuesday':2,'w':3,'we':3,'wed':3,'wednesday':3,'th':4,'thu':4,'thur':4,'thurs':4,'thursday':4,'f':5,'fr':5,'fri':5,'friday':5,'sa':6,'sat':6,'saturday':6};
 
-  // Viv tags arrive as one comma-joined string mixing markets, TS levels, pay
-  // type and certifications. Only these two are certifications today, and every
-  // caregiver carrying one is in Maryland.
-  var CERT_TAGS = ['med-tech','cna'];
-  var CERT_LABEL = {'med-tech':'Med-Tech','cna':'CNA'};
+  // Certifications come from two Viv fields. Tags (one comma-joined string
+  // mixing markets, TS levels and pay type) carry Med-Tech. The caregiver's
+  // Designation carries the nursing-assistant level.
+  //
+  // Maryland renamed its levels: GNA became CNA-I and CNA became CNA-II, and
+  // Viv holds both spellings (Patricia, 2026-12-02). They are read as the same
+  // certification here: 'gna' = GNA / CNA-I, 'cna2' = Maryland CNA / CNA-II.
+  // 'cna' is a plain CNA with no level, which is how MA and IL record it.
+  var CERT_TAGS = ['med-tech','gna','cna2','cna'];
+  var CERT_LABEL = {'med-tech':'Med-Tech','gna':'GNA / CNA-I','cna2':'CNA-II','cna':'CNA'};
+  // What the filter dropdown calls each choice. Picking CNA means any level.
+  var CERT_FILTER_LABEL = {'med-tech':'Med-Tech','gna':'GNA / CNA-I','cna2':'CNA-II','cna':'CNA (any level)'};
 
   // "more than a week" — Megan Stewart, 2026-08-27. A caregiver is only pulled
   // out of the available list for EXTENDED time off; short absences stay visible
@@ -37,8 +44,41 @@
       .filter(Boolean);
   }
 
+  // One Viv spelling -> our certification key, or '' when it is not one.
+  function certKey(raw) {
+    var k = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (k === 'MEDTECH') return 'med-tech';
+    if (k === 'GNA' || k === 'CNAI' || k === 'CNA1') return 'gna';
+    if (k === 'CNAII' || k === 'CNA2') return 'cna2';
+    if (k === 'CNA') return 'cna';
+    return '';
+  }
+
+  // The certifications one caregiver holds, most specific spelling only: a
+  // GNA is listed as 'gna', not also as 'cna'. Use holdsCert() to filter.
   function certsOf(cg) {
-    return cgTags(cg).filter(function (t) { return CERT_TAGS.indexOf(t) >= 0; });
+    var st = String((cg && cg.state) || '').toLowerCase();
+    var md = st === 'maryland' || st === 'md';
+    var des = cg && cg.designation;
+    if (des && typeof des === 'object') des = des.text;
+    var found = {};
+    cgTags(cg).concat([des]).forEach(function (raw) {
+      var k = certKey(raw);
+      if (k) found[k] = 1;
+    });
+    // A plain "CNA" only counts when no level is recorded. In Maryland it is
+    // the old spelling of CNA-II.
+    if (found.gna || found.cna2) delete found.cna;
+    else if (found.cna && md) { delete found.cna; found.cna2 = 1; }
+    return CERT_TAGS.filter(function (k) { return found[k]; });
+  }
+
+  // Does this list of certifications satisfy the one asked for? CNA is met by
+  // any level. GNA and CNA-II are exact: a CNA-II is not a GNA.
+  function holdsCert(certs, want) {
+    certs = certs || [];
+    if (want === 'cna') return certs.indexOf('cna') >= 0 || certs.indexOf('gna') >= 0 || certs.indexOf('cna2') >= 0;
+    return certs.indexOf(want) >= 0;
   }
 
   function isPRN(cg) {
@@ -354,8 +394,8 @@
 
   root.TributeAvailability = {
     DAYS: DAYS, DAY_ABBR: DAY_ABBR, DAY_MAP: DAY_MAP, TYPES: TYPES,
-    CERT_TAGS: CERT_TAGS, CERT_LABEL: CERT_LABEL, TU_LONG_DAYS: TU_LONG_DAYS,
-    cgTags: cgTags, certsOf: certsOf, isPRN: isPRN,
+    CERT_TAGS: CERT_TAGS, CERT_LABEL: CERT_LABEL, CERT_FILTER_LABEL: CERT_FILTER_LABEL, TU_LONG_DAYS: TU_LONG_DAYS,
+    cgTags: cgTags, certsOf: certsOf, holdsCert: holdsCert, isPRN: isPRN,
     parseDays: parseDays, parseAvailNotes: parseAvailNotes,
     tuSpanDays: tuSpanDays, isLongTU: isLongTU, awayOnDate: awayOnDate,
     dayNames: dayNames,

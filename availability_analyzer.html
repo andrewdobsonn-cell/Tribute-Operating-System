@@ -255,7 +255,7 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:
           <div class="pref-chip"><span class="pref-chip-icon">🐈</span><select id="filterCats"><option value="All">All</option><option value="Yes">OK</option><option value="No">No</option></select></div>
           <div class="pref-chip"><span class="pref-chip-icon">🚬</span><select id="filterSmoke"><option value="All">All</option><option value="Yes">OK</option><option value="No">No</option></select></div>
           <div class="pref-chip"><span class="pref-chip-icon">👤</span><select id="filterGender"><option value="All">All</option><option value="female">Female</option><option value="male">Male</option></select></div>
-          <div class="pref-chip" title="Certification tags in Viv — Maryland only today"><span class="pref-chip-icon">🎓</span><select id="filterCert"><option value="All">All</option></select></div>
+          <div class="pref-chip" title="Certification in Viv: Med-Tech tag, plus the GNA / CNA level from the caregiver's Designation"><span class="pref-chip-icon">🎓</span><select id="filterCert"><option value="All">All</option></select></div>
           <label class="pref-chip" style="cursor:pointer"><span class="pref-chip-icon">📅</span><input type="checkbox" id="filterHideBooked" checked style="accent-color:var(--amber);width:14px;height:14px;cursor:pointer"><span style="font-size:11px;font-weight:600;color:var(--amber)">Hide booked days</span></label>
           <label class="pref-chip" style="cursor:pointer" title="Caregivers on temporary unavailability who return within 2 weeks"><span class="pref-chip-icon">🕐</span><input type="checkbox" id="filterTempUnavail" style="accent-color:var(--purple);width:14px;height:14px;cursor:pointer"><span style="font-size:11px;font-weight:600;color:var(--purple)">Temp Unavailable</span></label>
           <div class="pref-chip" id="restrictChip" title="Caregivers with a medical restriction on file (an HR injury form says they cannot meet all physical requirements). Same rule as Caregiver Utilization. The type of restriction is not recorded anywhere, so only the flag and the form date are shown."><span class="pref-chip-icon">⚕️</span><select id="filterRestricted"><option value="hide">Hide restricted</option><option value="show">Show restricted</option><option value="only">Only restricted</option></select></div>
@@ -393,13 +393,14 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:
 </div>
 
 <!-- Versioned so a cached copy of the core cannot outlive the page that depends on it (bump when the core gains a function this page calls). -->
-<script src="availability_core.js?v=20261102"></script>
+<script src="availability_core.js?v=20261202"></script>
 <script>
 var API='https://tribute-api-prod-bkc4hfcwf3f2f6bf.centralus-01.azurewebsites.net/api/vivProxy';
 // Availability parsing, the e/o shorthand and the extended-time-off rule live in
 // availability_core.js so this page and Scheduling Fill cannot drift apart.
 var _AC=window.TributeAvailability;
-var CERT_TAGS=_AC.CERT_TAGS, CERT_LABEL=_AC.CERT_LABEL;
+var CERT_TAGS=_AC.CERT_TAGS, CERT_LABEL=_AC.CERT_LABEL, CERT_FILTER_LABEL=_AC.CERT_FILTER_LABEL||_AC.CERT_LABEL;
+var holdsCert=_AC.holdsCert||function(certs,want){return (certs||[]).indexOf(want)>=0;};
 var cgTags=_AC.cgTags;
 // Which days to treat as open in Browse: with "Hide booked days" on, days already
 // booked next week are removed. Finder and Stacker keep their own logic.
@@ -544,7 +545,7 @@ async function loadData(){
           gender:gender,
           eoDays:block.eoDays||[],
           tags:cgTags(cg),
-          certs:cgTags(cg).filter(function(t){return CERT_TAGS.indexOf(t)>=0;}),
+          certs:_AC.certsOf(cg),
           // Days already booked NEXT week. recurring_days only calls a day
           // "recurring" when it repeats in 2+ of 4 weeks, so a one-off booking
           // never gets subtracted and the day still reads as open. freeDays is
@@ -567,8 +568,8 @@ async function loadData(){
     var markets=['All',...new Set(allEntries.map(function(c){return c.market;}).filter(Boolean))].sort();
     populateSelect('filterState',states);
     populateSelect('filterMarket',markets);
-    var certsPresent=CERT_TAGS.filter(function(t){return allEntries.some(function(e){return e.certs.indexOf(t)>=0;});});
-    document.getElementById('filterCert').innerHTML='<option value="All">All</option>'+certsPresent.map(function(t){return '<option value="'+t+'">'+(CERT_LABEL[t]||t)+'</option>';}).join('');
+    var certsPresent=CERT_TAGS.filter(function(t){return allEntries.some(function(e){return holdsCert(e.certs,t);});});
+    document.getElementById('filterCert').innerHTML='<option value="All">All</option>'+certsPresent.map(function(t){return '<option value="'+t+'">'+(CERT_FILTER_LABEL[t]||t)+'</option>';}).join('');
 
     // Populate finder state from available data
     var finderStates=new Set(allEntries.map(function(e){return e.state;}).filter(Boolean));
@@ -642,7 +643,7 @@ function getFiltered(){
   var restrictedMode=document.getElementById('filterRestricted').value;
   var cert=document.getElementById('filterCert').value;
   return allEntries.filter(function(e){
-    if(cert!=='All'&&e.certs.indexOf(cert)<0)return false;
+    if(cert!=='All'&&!holdsCert(e.certs,cert))return false;
     if(e.tuLong&&!showTempUnavail)return false;
     if(restrictedMode==='hide'&&e.restricted)return false;
     if(restrictedMode==='only'&&!e.restricted)return false;
