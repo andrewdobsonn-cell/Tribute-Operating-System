@@ -20,7 +20,45 @@
   // APIs there instead. Top-level pages keep using redirect, which is the
   // less disruptive of the two (no popup-blocker risk).
   const IS_IFRAME = window.self !== window.top;
-  const state = { msal: null, account: null };
+  const state = { msal: null, account: null, host: null };
+
+  // ── Shown inside the Scheduling Hub ─────────────────────────────────────
+  // The hub opens these pages in a frame. A framed page on another site gets
+  // its own separate browser storage, so it cannot see the sign-in the person
+  // already did, and Microsoft's sign-in page will not load inside a frame.
+  // Left alone, every framed tool asks for a pop-up sign-in of its own, again
+  // every day when the session lapses.
+  //
+  // Instead the framed page asks the hub, which is signed in at the top level,
+  // for a token. Same app registration, same scope, same person: it is the
+  // token this page would have got for itself. Both sides check who they are
+  // talking to: this page only asks, and only believes, a parent on the list
+  // below, and the hub only answers frames it opened from sites it knows.
+  // If nobody answers (the page is framed by something else, or is not framed)
+  // everything below carries on exactly as before.
+  const HUB_ORIGINS = ['https://tribute-home-care.github.io']
+    .concat(location.hostname === 'localhost' ? ['http://localhost:8000'] : []);
+  let hostSeq = 0;
+  function askHost(timeoutMs) {
+    if (!IS_IFRAME) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const id = 'h' + (++hostSeq) + '-' + Date.now();
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; window.removeEventListener('message', onMsg); resolve(v); };
+      const onMsg = (e) => {
+        if (e.source !== window.parent || HUB_ORIGINS.indexOf(e.origin) < 0) return;
+        const d = e.data;
+        if (!d || d.type !== 'tribute-host-token' || d.id !== id) return;
+        finish(d.token ? { token: String(d.token), account: d.account || {} } : null);
+      };
+      window.addEventListener('message', onMsg);
+      // targetOrigin makes the browser drop the message unless the parent really
+      // is that site, so asking each listed hub in turn tells a stranger nothing.
+      HUB_ORIGINS.forEach((o) => { try { window.parent.postMessage({ type: 'tribute-host-token-request', id }, o); } catch (e) {} });
+      setTimeout(() => finish(null), timeoutMs);
+    });
+  }
+
 
   // 2026-07-09: getToken() used to check state.account immediately with no
   // wait — but a page's own inline <script> (its data-fetch IIFE) runs
@@ -124,6 +162,10 @@
 
   async function init() {
     try {
+      if (IS_IFRAME) {
+        const h = await askHost(1500);
+        if (h) { state.host = h.account; reveal(); return; }
+      }
       state.msal = new msal.PublicClientApplication({
         auth: {
           clientId: CFG.clientId,
@@ -153,6 +195,7 @@
 
   async function getToken() {
     await readyPromise;
+    if (state.host) { const h = await askHost(8000); return h ? h.token : null; }
     if (!state.account) return null;
     try {
       const r = await state.msal.acquireTokenSilent({ scopes: [CFG.apiScope], account: state.account });
@@ -173,7 +216,7 @@
 
   window.tributeKsfGate = {
     getToken,
-    isSignedIn() { return !!state.account; },
+    isSignedIn() { return !!(state.account || state.host); },
     signOut() {
       if (!state.msal) return;
       if (IS_IFRAME) state.msal.logoutPopup({ account: state.account }).catch(() => {});
