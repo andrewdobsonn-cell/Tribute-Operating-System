@@ -100,6 +100,12 @@ td.wr{white-space:normal;max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .spin{width:28px;height:28px;border:3px solid var(--gray-200);border-top-color:var(--orange);border-radius:50%;animation:spin .6s linear infinite;margin:0 auto 12px}
 @keyframes spin{to{transform:rotate(360deg)}}
 #upload-meta{margin-top:10px;font-size:12px;color:var(--gray-text);display:none}
+#refresh-row{margin-top:8px;font-size:12px;color:var(--gray-text);align-items:center;gap:10px;flex-wrap:wrap}
+#refresh-row.show{display:flex!important}
+#refresh-btn{padding:5px 12px;border:1px solid var(--gray-300);border-radius:6px;background:var(--white);color:var(--charcoal);cursor:pointer;font-size:12px;font-weight:600;font-family:inherit}
+#refresh-btn:hover:not(:disabled){border-color:var(--orange);color:var(--orange-dark)}
+#refresh-btn:disabled{opacity:.55;cursor:default}
+#refresh-msg.warn{color:#B4690E;font-weight:600}
 
 /* Dashboard */
 .dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:16px}
@@ -122,6 +128,7 @@ td.wr{white-space:normal;max-width:200px;overflow:hidden;text-overflow:ellipsis}
 <div class="topbar"><div class="topbar-brand"><a class="topbar-tribute" href="index_live.html" title="Back to the Scheduling Suite">Tribute<span style="color:var(--orange)">.</span></a><span class="topbar-os">Operating System</span></div><div class="topbar-right"><a href="index.html" class="topbar-link">Dashboard</a></div></div>
 <div class="hero"><div class="hero-eyebrow">Workforce Analytics</div><h1 class="hero-title">Caregiver Utilization</h1><p class="hero-subtitle">Live data from Viv — select any week to view utilization metrics.</p></div>
 <div id="upload-meta" style="display:none"></div>
+<div id="refresh-row" style="display:none"><button id="refresh-btn" type="button" title="Pull the latest schedule from Viv now instead of waiting for the next scheduled update">Refresh from Viv</button><span id="refresh-msg" role="status" aria-live="polite"></span></div>
 <div class="stats-strip" id="stats-strip">
 <div class="stat-card"><div class="stat-label">Active</div><div class="stat-value" id="k-active">—</div></div>
 <div class="stat-card"><div class="stat-label">Util %</div><div class="stat-value" id="k-util">—</div></div>
@@ -652,7 +659,7 @@ function lastClosedWeekKey(){
 }
 (function(){ loadLiveWeek(lastClosedWeekKey()); })();
 function popFilters(){const states=new Set(),markets=new Set();[...ACTIVE,...PRN_R,...PTO_R].forEach(r=>{states.add(r.state);markets.add(r.market)});fSt.innerHTML='<option value="">All States</option>';fMk.innerHTML='<option value="">All Markets</option>';ST_ORDER.forEach(s=>{if(states.has(s)){const o=document.createElement('option');o.value=s;o.textContent=s;fSt.appendChild(o)}});MKT_ORDER.forEach(m=>{if(markets.has(m)){const o=document.createElement('option');o.value=m;o.textContent=m;fMk.appendChild(o)}})}
-function showMeta(ts,cn,sn){const d=new Date(ts);document.getElementById('upload-meta').innerHTML='Data published <strong>'+d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' at '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'</strong> — '+cn+' + '+sn+(EXITED_N?' — '+EXITED_N+' Northern Virginia caregiver'+(EXITED_N===1?'':'s')+' excluded (exited market)':'');document.getElementById('upload-meta').style.display='block'}
+function showMeta(ts,cn,sn,pulled){const d=new Date(pulled||ts);document.getElementById('upload-meta').innerHTML=(pulled?'Schedule pulled from Viv':'Data published')+' <strong>'+d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' at '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'</strong> — '+cn+' + '+sn+(EXITED_N?' — '+EXITED_N+' Northern Virginia caregiver'+(EXITED_N===1?'':'s')+' excluded (exited market)':'');document.getElementById('upload-meta').style.display='block';document.getElementById('refresh-row').classList.add('show')}
 
 // ── Week loading (live API) ──
 function updateWeekDropdown(weekKey){
@@ -693,7 +700,7 @@ async function loadLiveWeek(weekKey){
     ACTIVE=restrictedIncluded()?_BASE_ACTIVE.concat(_BASE_RESTRICT):_BASE_ACTIVE.slice();
     PRN_R=result.prnRows;PTO_R=result.ptoRows;LEAVE_R=result.leaveRows;
     RESTRICT_R=_BASE_RESTRICT.slice();TRAVEL=travel;
-    showMeta(d.generatedAt||new Date().toISOString(),'Viv Report Builder','Viv Schedule API');
+    showMeta(d.generatedAt||new Date().toISOString(),'Viv Report Builder','Viv Schedule API',d.visitsPulledAt||null);
     popFilters();renderAll();
     fetchTsAdminV2(weekKey);
   }catch(e){
@@ -702,6 +709,60 @@ async function loadLiveWeek(weekKey){
   }
 }
 async function loadWeek(weekKey){return loadLiveWeek(weekKey);}
+// ── Refresh from Viv ──
+// The schedule behind this page is pulled from Viv every few hours. The pull
+// takes several minutes, so the button asks for one, then checks on it until
+// it lands and reloads the week. A second click, or a second person clicking,
+// joins the pull already running rather than starting another.
+var REFRESH_TIMER=null;
+function refreshSay(text,warn){var m=document.getElementById('refresh-msg');if(!m)return;m.textContent=text||'';m.className=warn?'warn':''}
+function refreshBusy(on){var b=document.getElementById('refresh-btn');if(b){b.disabled=!!on;b.textContent=on?'Refreshing...':'Refresh from Viv'}}
+function refreshClock(iso){var d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
+async function refreshAuthH(){var t=null;try{t=(window.tributeKsfGate&&window.tributeKsfGate.getToken)?await window.tributeKsfGate.getToken():null}catch(e){t=null}return t?{Authorization:'Bearer '+t}:{}}
+async function refreshStatus(){var r=await fetch(API+'?endpoint=utilization_live&refresh=status',{headers:await refreshAuthH()});var j=await r.json();return (j&&j.state)||null}
+function refreshWatch(startedMs){
+  if(REFRESH_TIMER)clearInterval(REFRESH_TIMER);
+  refreshBusy(true);
+  var tick=async function(){
+    var mins=Math.floor((Date.now()-startedMs)/60000);
+    if(Date.now()-startedMs>25*60000){clearInterval(REFRESH_TIMER);REFRESH_TIMER=null;refreshBusy(false);refreshSay('The refresh is taking longer than it should. Try again in a few minutes.',true);return}
+    var st=null;try{st=await refreshStatus()}catch(e){st=null}
+    if(st&&st.phase==='done'){
+      clearInterval(REFRESH_TIMER);REFRESH_TIMER=null;refreshBusy(false);
+      refreshSay('Refreshed at '+refreshClock(st.completedAt)+(st.visits!=null?' ('+Number(st.visits).toLocaleString()+' visits pulled).':'.')+(st.note?' '+st.note:''),!!st.note);
+      if(CURRENT_WEEK_KEY)loadWeek(CURRENT_WEEK_KEY);
+      return;
+    }
+    if(st&&st.phase==='failed'){
+      clearInterval(REFRESH_TIMER);REFRESH_TIMER=null;refreshBusy(false);
+      refreshSay('The refresh did not finish, so the page is still showing the earlier pull. '+(st.failReason||'')+' Try again in a minute.',true);
+      return;
+    }
+    refreshSay('Pulling the full schedule from Viv. This takes several minutes and you can keep using the page; it will reload when the new data is in.'+(mins>0?' ('+mins+' min so far)':''));
+  };
+  tick();REFRESH_TIMER=setInterval(tick,10000);
+}
+async function refreshFromViv(){
+  refreshBusy(true);refreshSay('Asking Viv for the latest schedule...');
+  try{
+    var r=await fetch(API+'?endpoint=utilization_live&refresh=1',{headers:await refreshAuthH()});
+    var j=await r.json();
+    if(j&&j.error)throw new Error(j.error);
+    if(!j||(j.started===undefined&&!j.state))throw new Error('refresh is not switched on yet');
+    if(j.started===false&&j.reason==='cooldown'){
+      refreshBusy(false);
+      refreshSay('The schedule was already refreshed at '+refreshClock(j.state&&j.state.lastCompletedAt)+'. Showing that pull.');
+      if(CURRENT_WEEK_KEY)loadWeek(CURRENT_WEEK_KEY);
+      return;
+    }
+    var began=(j.state&&j.state.requestedAt)?new Date(j.state.requestedAt).getTime():Date.now();
+    refreshWatch(isNaN(began)?Date.now():began);
+  }catch(e){refreshBusy(false);refreshSay('Could not start the refresh: '+e.message,true)}
+}
+document.getElementById('refresh-btn').addEventListener('click',refreshFromViv);
+// Someone else may already have a refresh running. Pick it up rather than
+// leaving this viewer on data that is about to be replaced.
+setTimeout(function(){refreshStatus().then(function(st){if(st&&st.phase==='running'&&!REFRESH_TIMER){var b=new Date(st.requestedAt).getTime();refreshWatch(isNaN(b)?Date.now():b)}}).catch(function(){})},4000);
 // Authoritative TS admin-time owed for the week (shared proxy calc). Re-renders TS tab when it lands.
 function fetchTsAdminV2(weekKey){
   if(tsAdminKeyV2===weekKey)return;
