@@ -193,6 +193,17 @@
     }
   }
 
+  // The sign-in script of the page this one is framed in, when that page is
+  // on the same site (the Scheduling Suite framing its own tools). A parent on
+  // another site throws on access, which reads as "none".
+  function parentGate() {
+    if (!IS_IFRAME) return null;
+    try {
+      const g = window.parent.tributeKsfGate;
+      return g && typeof g.getToken === 'function' && g !== window.tributeKsfGate ? g : null;
+    } catch (e) { return null; }
+  }
+
   async function getToken() {
     await readyPromise;
     if (state.host) { const h = await askHost(8000); return h ? h.token : null; }
@@ -202,6 +213,19 @@
       return r.accessToken;
     } catch (e) {
       if (IS_IFRAME) {
+        // 2026-12-08 (Chelsea, Scheduling Suite): the browser sign-in lapses
+        // after about a day. A framed tool cannot sign in again by itself: the
+        // pop-up below is blocked because no click started it, so it returned
+        // null, every call went out with no token and the page showed
+        // "returned 401" until the person signed out by hand. The Suite page
+        // around it never asks for a token, so it never noticed either.
+        // When the page around this one is our own site, let it get the token.
+        // It is the top-level page, so if its sign-in has lapsed too it sends
+        // the person through Microsoft's sign-in and back, which fixes both.
+        const pg = parentGate();
+        if (pg) {
+          try { const t = await pg.getToken(); if (t) return t; } catch (e3) {}
+        }
         try {
           const r = await state.msal.acquireTokenPopup({ scopes: [CFG.apiScope] });
           return r.accessToken;
