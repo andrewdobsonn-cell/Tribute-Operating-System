@@ -1845,6 +1845,24 @@ async function runDashboard() {
       container.appendChild(div);
     });
 
+    // ── Rate Increase Approval: increases the Market Director approved, for Scheduling ──
+    // Same queue as the Rate Increases dashboard (TributeKSFs/rate-increases.html),
+    // read from vivProxy?endpoint=rate_increase. Approve here = the client's own
+    // rate table in Viv gets the new rates from the effective date.
+    {
+      const dv=document.createElement('div'); dv.className='ndiv'; navList.appendChild(dv);
+      const li=document.createElement('li'); li.className='ni'; li.setAttribute('data-id','rateinc');
+      li.onclick=()=>showSection('rateinc');
+      li.innerHTML=`<span class="n-ic">📈</span><span class="n-lb">Rate Increase Approval</span><span class="n-bd" id="ri-badge" style="display:none"></span>`;
+      navList.appendChild(li);
+      const sec=document.createElement('div'); sec.className='section'; sec.id='s-rateinc';
+      sec.innerHTML=`<div class="sh"><div class="st"><span class="si">📈</span><span class="sn">Rate Increase Approval</span><span class="sc n" id="ri-count">loading</span></div>
+        <div class="sd">New-client rate increases the Market Director has approved. Review shows exactly what changes on the client's own rate table in Viv; Approve makes the change. The current rate ends the day before and the new rate starts the week it takes effect, so past visits are not touched. <a href="https://tribute-home-care.github.io/TributeKSFs/rate-increases.html" target="_blank" style="color:var(--orange);font-weight:600;text-decoration:none">Open the Rate Increases dashboard ↗</a></div></div>
+        <div class="tw" id="ri-body"><div style="padding:18px;color:#8C857B">Loading…</div></div>`;
+      container.appendChild(sec);
+      loadRateIncreases();
+    }
+
     // ── Reference tab: Rate-Card Audit (standalone tool, embedded here for reference) ──
     {
       const dv=document.createElement('div'); dv.className='ndiv'; navList.appendChild(dv);
@@ -1872,6 +1890,72 @@ async function runDashboard() {
     logLine('Check the API endpoint and date range');
     console.error(error);
   }
+}
+
+// ── Rate Increase Approval ──
+const RI_URL='https://tribute-api-prod-bkc4hfcwf3f2f6bf.centralus-01.azurewebsites.net/api/vivProxy?endpoint=rate_increase';
+async function riApi(body){
+  const token=(window.tributeKsfGate&&window.tributeKsfGate.getToken)?await window.tributeKsfGate.getToken():null;
+  const r=await fetch(RI_URL,{method:body?'POST':'GET',cache:'no-store',
+    headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),
+    body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({error:'HTTP '+r.status}));
+  if(!r.ok&&!j.lines&&!j.done) throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+const riMoney=n=>'$'+Number(n).toFixed(2);
+const riDate=s=>s?new Date(String(s).slice(0,10)+'T12:00:00Z').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'';
+const riWho=u=>String(u||'').split('@')[0].split('.').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+async function loadRateIncreases(){
+  const body=document.getElementById('ri-body'), cnt=document.getElementById('ri-count'), badge=document.getElementById('ri-badge');
+  if(!body) return;
+  let d;
+  try{ d=await riApi(); }
+  catch(e){ body.innerHTML='<div style="padding:18px;color:#8C857B">'+esc(e.message)+'</div>'; cnt.textContent='—'; return; }
+  const items=(d.queue||[]).filter(i=>i.status==='approved'||i.status==='write_failed');
+  cnt.textContent=items.length+' waiting'; cnt.className='sc '+(items.length?'h':'n');
+  if(items.length){ badge.style.display=''; badge.textContent=items.length; } else badge.style.display='none';
+  const can=d.me&&d.me.scheduler;
+  const banner=!d.writeOn?'<div style="margin:12px 14px;padding:10px 12px;background:#FBF3E3;border-radius:10px;font-size:13px;color:#6B4A0E">Viv updates are switched off while this is being tested. Review shows what would change; nothing is written yet.</div>':'';
+  if(!items.length){ body.innerHTML=banner+'<div style="padding:18px;color:#8C857B">Nothing waiting. Increases show up here once the Market Director approves them.</div>'; return; }
+  body.innerHTML=banner+'<table><thead><tr><th>Client</th><th>Market</th><th>Takes effect</th><th>Old rate → new rate</th><th>Approved by</th><th>Action</th></tr></thead><tbody>'+
+    items.map(i=>'<tr><td><b>'+esc(i.name||i.cid)+'</b></td><td>'+esc(i.market)+'</td><td>Week of '+esc(riDate(i.effective))+'</td><td style="font-size:13px;line-height:1.7">'+
+      (i.rates||[]).map(r=>esc(r.bookingType)+': '+riMoney(r.from)+(r.to!==r.from?' → <b style="color:#0F8F6B">'+riMoney(r.to)+'</b>':' (unchanged)')).join('<br>')+'</td><td>'+esc(riWho(i.decision&&i.decision.by))+'</td><td style="min-width:220px">'+
+      (can?'<button class="ri-rev" data-k="'+esc(i.key)+'" style="background:#FF5A1F;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer">Review</button> '+
+        '<button class="ri-back" data-k="'+esc(i.key)+'" style="background:#fff;border:1px solid #EAE6DF;border-radius:8px;padding:7px 12px;cursor:pointer">Send back</button>':'<span style="color:#8C857B">Scheduling approves</span>')+
+      (i.status==='write_failed'?'<div style="color:#C8362B;font-size:12px;margin-top:4px">Last Viv update stopped. Review and try again.</div>':'')+
+      '<div id="ri-p-'+esc(i.key)+'"></div></td></tr>').join('')+'</tbody></table>';
+  body.querySelectorAll('.ri-rev').forEach(b=>b.onclick=()=>riReview(b.dataset.k));
+  body.querySelectorAll('.ri-back').forEach(b=>b.onclick=async()=>{
+    try{ await riApi({action:'sched_return',key:b.dataset.k}); loadRateIncreases(); }
+    catch(e){ document.getElementById('ri-p-'+b.dataset.k).innerHTML='<div style="color:#C8362B;font-size:12px">'+esc(e.message)+'</div>'; }
+  });
+}
+async function riReview(key){
+  const box=document.getElementById('ri-p-'+key); if(!box) return;
+  box.innerHTML='<div style="font-size:12px;color:#8C857B;margin-top:6px">Reading the rate table in Viv…</div>';
+  try{
+    const p=await riApi({action:'plan',key});
+    const lab={end:'End current rate',add:'New rate',skip:'Left as is'};
+    const todo=(p.lines||[]).filter(l=>l.action!=='skip').length;
+    box.innerHTML='<div style="margin-top:8px;font-size:12px;border:1px solid #EAE6DF;border-radius:8px;padding:8px;background:#FDFCFA">'+
+      (p.lines||[]).map(l=>'<div><b>'+esc(l.bookingType)+'</b>: '+esc(lab[l.action]||l.action)+
+        (l.action==='add'?' '+riMoney(l.to)+' from '+esc(riDate(l.startDate)):l.action==='end'?' ('+riMoney(l.from)+') on '+esc(riDate(l.endDate)):'')+
+        (l.note?' <span style="color:#8C857B">'+esc(l.note)+'</span>':'')+'</div>').join('')+
+      (todo?'<button id="ri-go-'+esc(key)+'" style="margin-top:8px;background:#0F8F6B;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer"'+(p.writeOn?'':' disabled title="Viv updates are switched off while testing"')+'>Approve: update Viv</button>':'<div>Nothing to change in Viv.</div>')+
+      '<div id="ri-m-'+esc(key)+'" style="margin-top:6px"></div></div>';
+    const go=document.getElementById('ri-go-'+key);
+    if(go) go.onclick=async()=>{
+      go.disabled=true; go.textContent='Updating Viv…';
+      const m=document.getElementById('ri-m-'+key);
+      try{
+        const r=await riApi({action:'write',key});
+        m.innerHTML=r.ok?'<span style="color:#0F8F6B">Done. '+r.done.length+' changes made in Viv.</span>'
+          :'<span style="color:#C8362B">Stopped: '+esc(JSON.stringify(r.failed||[]).slice(0,200))+'. Tell Andrew.</span>';
+        if(r.ok) setTimeout(loadRateIncreases,1500);
+      }catch(e){ m.innerHTML='<span style="color:#C8362B">'+esc(e.message)+'</span>'; go.disabled=false; go.textContent='Try again'; }
+    };
+  }catch(e){ box.innerHTML='<div style="color:#C8362B;font-size:12px">'+esc(e.message)+'</div>'; }
 }
 
 // Initialize on page load
