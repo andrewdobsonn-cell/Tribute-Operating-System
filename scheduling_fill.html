@@ -102,7 +102,7 @@ body{font-family:var(--font);background:var(--gray50);color:var(--charcoal);font
 <div class="header">
   <a class="logo" href="index_live.html" title="Back to the Scheduling Suite" style="text-decoration:none">Tribute<span style="color:#FF5A1F">.</span> <span style="color:#8C857B;font-weight:500">Scheduling Fill</span></a>
   <span id="genAt" style="font-size:11px;color:var(--text3);"></span>
-  <button onclick="loadAll()" style="margin-left:auto;background:var(--orange);color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;">&#x21bb; Refresh</button>
+  <button id="refreshBtn" onclick="loadAll(true)" title="Re-pull from Viv rather than re-reading the cached copy" style="margin-left:auto;background:var(--orange);color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;">&#x21bb; Refresh</button>
 </div>
 
 <div class="tabs">
@@ -155,6 +155,40 @@ function setTab(t,el){
 function loading(msg){document.getElementById('ct').innerHTML='<div class="info"><span class="spin"></span>&nbsp; '+(msg||'Loading...')+'</div>';}
 function showErr(msg){document.getElementById('ct').innerHTML='<div class="err">'+msg+'</div>';}
 
+// Each tab is cached on the server with its own TTL — Open Visits 65 minutes,
+// Open Booking Sets and Caregiver Time Off four hours — so one timestamp in the
+// header cannot speak for all three. Worse, it said "Live". Megan reported Open
+// Booking Sets as stale on a page with a Refresh button in its corner, and the
+// button was re-requesting a cached endpoint and getting the same bytes back.
+// Each tab now shows its own age, and Refresh sends ?refresh=1, which the proxy
+// treats as "go and look".
+var dataAge={open:null,bookingsets:null,timeoff:null};
+
+function ageLabel(iso){
+  if(!iso) return '';
+  var then=new Date(iso).getTime();
+  if(!isFinite(then)) return '';
+  var t=new Date(then).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  var mins=Math.max(0, Math.round((Date.now()-then)/60000));
+  if(mins<10) return 'Live \u00b7 Viv Technologies \u00b7 '+t;
+  var h=Math.floor(mins/60), m=mins%60;
+  return 'As of '+t+' \u00b7 '+(h?(h+'h '+m+'m'):(m+'m'))+' old \u00b7 Viv Technologies';
+}
+
+function updateAgeLabel(){
+  var g=document.getElementById('genAt'); if(!g) return;
+  var iso=dataAge[curTab]||null;
+  g.textContent=ageLabel(iso);
+  var stale=iso && (Date.now()-new Date(iso).getTime())>60*60*1000;
+  g.style.color=stale?'var(--amber)':'var(--text3)';
+  g.title=stale?'This tab is served from a cached copy. Refresh re-pulls it from Viv.':'';
+}
+
+function stampAge(tab,r){
+  dataAge[tab]=(r&&(r._cachedAt||r.generatedAt))||null;
+  updateAgeLabel();
+}
+
 async function safeFetch(url,label){
   var t = (window.tributeKsfGate && window.tributeKsfGate.getToken) ? await window.tributeKsfGate.getToken() : null;
   return fetch(url, t ? {headers:{Authorization:'Bearer '+t}} : {})
@@ -162,26 +196,34 @@ async function safeFetch(url,label){
     .catch(function(e){return{error:label+': '+e.message};});
 }
 
-function loadAll(){
+function loadAll(force){
+  // A forced refresh rebuilds server-side, so it is slower than a cached read.
+  // Say so on the button rather than leaving it looking idle.
+  var q=force?'&refresh=1':'';
+  var btn=document.getElementById('refreshBtn'), btnTxt=btn?btn.innerHTML:'';
+  if(btn&&force){btn.disabled=true;btn.style.opacity='.6';btn.innerHTML='Refreshing\u2026';}
+  var done=function(){ if(btn&&force){btn.disabled=false;btn.style.opacity='';btn.innerHTML=btnTxt;} };
+
   openData=null;bookingData=null;timeoffData=null;
-  loading('Loading open visits...');
-  safeFetch(API+'?endpoint=open_visits','open_visits').then(function(r){
-    openData=r;
-    if(r&&r.generatedAt)document.getElementById('genAt').textContent='Live · Viv Technologies · '+new Date(r.generatedAt).toLocaleTimeString();
+  dataAge={open:null,bookingsets:null,timeoff:null};
+  loading(force?'Re-pulling open visits from Viv...':'Loading open visits...');
+  safeFetch(API+'?endpoint=open_visits'+q,'open_visits').then(function(r){
+    openData=r; stampAge('open',r);
     if(curTab==='open')render();
-    loading('Loading booking sets...');
+    loading(force?'Re-pulling booking sets from Viv...':'Loading booking sets...');
     return new Promise(function(res){setTimeout(res,300);}).then(function(){
-      return safeFetch(API+'?endpoint=open_booking_sets','open_booking_sets');
+      return safeFetch(API+'?endpoint=open_booking_sets'+q,'open_booking_sets');
     });
   }).then(function(r){
-    bookingData=r;
+    bookingData=r; stampAge('bookingsets',r);
     if(curTab==='bookingsets')render();
-    loading('Loading caregiver time off...');
+    loading(force?'Re-pulling caregiver time off from Viv...':'Loading caregiver time off...');
     return new Promise(function(res){setTimeout(res,300);}).then(function(){
-      return safeFetch(API+'?endpoint=caregiver_timeoff','caregiver_timeoff');
+      return safeFetch(API+'?endpoint=caregiver_timeoff'+q,'caregiver_timeoff');
     });
   }).then(function(r){
-    timeoffData=r;
+    timeoffData=r; stampAge('timeoff',r);
+    done();
     render();
     // Who could take each hole. Fetched last and rendered in when it lands, so a
     // slow or failed supply pull never holds up the counts above it.
@@ -192,10 +234,11 @@ function loadAll(){
     ]);
   }).then(function(pair){
     if(pair){buildSupplyIndex(pair[0],pair[1]); if(curTab==='open')render();}
-  }).catch(function(e){showErr('Error: '+e.message);});
+  }).catch(function(e){done();showErr('Error: '+e.message);});
 }
 
 function render(){
+  updateAgeLabel();
   if(curTab==='open')renderOpenVisits();
   else if(curTab==='bookingsets')renderBookingSets();
   else if(curTab==='timeoff')renderTimeOff();

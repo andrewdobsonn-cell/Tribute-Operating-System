@@ -299,6 +299,83 @@ function haversineMiles(lat1,lng1,lat2,lng2){
   return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 }
 
+// Straight-line distance is misleading in Boston and Chicago in particular: a
+// caregiver three miles away across the river can be a 45-minute drive. (Megan,
+// Caregiver Supply Map tab.) Drive time comes from OpenRouteService through the
+// proxy's distance_matrix endpoint.
+//
+// Only for the top of the list. The matrix is metered, nobody offers a visit to
+// the 200th nearest caregiver, and straight-line distance is a perfectly good
+// pre-filter — it is only the final comparison it gets wrong. The miles stay on
+// the card and the sort does not move under the reader; drive time lands beside
+// them when it arrives, so a slow one is visible without the list reshuffling.
+var DRIVE_TOP_N=30;
+var driveCache={};
+function _dkey(a,b,c,d){return a.toFixed(4)+','+b.toFixed(4)+'|'+c.toFixed(4)+','+d.toFixed(4);}
+
+function driveLabel(min){
+  if(min==null||!isFinite(min))return '';
+  if(min<60)return Math.max(1,Math.round(min))+' min';
+  var h=Math.floor(min/60),m=Math.round(min%60);
+  return h+'h'+(m?' '+m+'m':'');
+}
+
+// Cards are keyed by caregiver ID (dt-<id>), never by list position: the list
+// can be re-rendered while a request is in flight, and position 0 may then be
+// somebody else.
+function paintDrive(cgId,min){
+  var el=document.getElementById('dt-'+cgId); if(!el)return;
+  var lbl=driveLabel(min); if(!lbl)return;
+  var slow=min>=30;
+  el.innerHTML=esc(el.getAttribute('data-miles')||'')+' &middot; <span style="color:'+(slow?'#EAB308':'inherit')+'">'+lbl+' drive</span>';
+  el.title=slow?'Drive time is well above what the straight-line distance suggests.':(lbl+' driving, from OpenRouteService');
+}
+
+var driveReq=0;
+async function fetchDriveTimes(list){
+  // Every call supersedes the ones before it. A request that answers after a
+  // newer one has started still fills the cache, but paints nothing.
+  var req=++driveReq;
+  if(clientLat==null||clientLng==null||!list||!list.length)return;
+  // The client can change while we wait; results belong to THIS origin.
+  var oLat=clientLat,oLng=clientLng;
+  // An approximate geocode sits on a jittered market hub, so its drive time
+  // would be fiction dressed up as precision. Leave those showing miles only.
+  var top=[];
+  list.slice(0,DRIVE_TOP_N).forEach(function(x,idx){
+    if(x.cg._geoReal===false)return;
+    if(!x.cg.lat||!x.cg.lng)return;
+    if(x.cg.id==null||x.cg.id==='')return;
+    top.push({id:x.cg.id,cg:x.cg});
+  });
+  if(!top.length)return;
+  var need=[];
+  top.forEach(function(o){
+    var k=_dkey(oLat,oLng,o.cg.lat,o.cg.lng);
+    if(driveCache[k]!=null)paintDrive(o.id,driveCache[k]);
+    else need.push(o);
+  });
+  if(!need.length)return;
+  var locations=[[oLng,oLat]].concat(need.map(function(o){return [o.cg.lng,o.cg.lat];}));
+  try{
+    var r=await _authFetch(API+'?endpoint=distance_matrix',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({locations:locations,sources:[0],
+        destinations:need.map(function(_,n){return n+1;}),metrics:['duration']})});
+    if(!r.ok)return;
+    var j=await r.json();
+    var durs=j&&j.durations&&j.durations[0];
+    if(!durs)return;
+    need.forEach(function(o,n){
+      var sec=durs[n];
+      if(sec==null||!isFinite(sec))return;
+      var min=sec/60;
+      driveCache[_dkey(oLat,oLng,o.cg.lat,o.cg.lng)]=min;
+      if(req===driveReq)paintDrive(o.id,min);
+    });
+  }catch(e){ /* the straight-line distance on the card stands on its own */ }
+}
+
 function buildScheduleGrid(){
   var grid=document.getElementById('schedGrid');
   while(grid.children.length>8)grid.removeChild(grid.lastChild);
@@ -599,7 +676,7 @@ function renderResults(list,reqs,maxMiles){
   var shiftKeysInReqs=[...new Set(reqs.map(function(r){return r.shift;}))];
   var shiftsToShow=reqs.length>0?SHIFTS.filter(function(s){return shiftKeysInReqs.includes(s.key);}):[];
   var html='<div class="results-count">'+list.length+' caregiver'+(list.length>1?'s':'')+' within '+maxMiles+' mi'+(reqs.length?' · sorted by schedule fit':'')+'</div>';
-  list.forEach(function(x){
+  list.forEach(function(x,idx){
     var cg=x.cg,color=cgColor(cg),status=cgStatus(cg);
     var gc=status==='green'?'badge-green':status==='yellow'?'badge-yellow':'badge-red';
     html+='<div class="cg-card" onclick="focusCG('+cg.lat+','+cg.lng+',\''+esc(cg.name)+'\')">';
@@ -611,7 +688,8 @@ function renderResults(list,reqs,maxMiles){
     // Cached coordinates are always real now (fallbacks are never persisted),
     // so only a fallback resolved in THIS session is approximate.
     var approx=x.cg._geoReal===false;
-    html+='<div class="cg-dist"'+(approx?' title="Address could not be geocoded — distance is approximate, measured from the market center"':'')+'>'+(approx?'~':'')+x.miles.toFixed(1)+' mi'+(approx?' *':'')+'</div>';
+    var milesTxt=(approx?'~':'')+x.miles.toFixed(1)+' mi'+(approx?' *':'');
+    html+='<div class="cg-dist" id="dt-'+esc(cg.id)+'" data-miles="'+esc(milesTxt)+'"'+(approx?' title="Address could not be geocoded — distance is approximate, measured from the market center"':'')+'>'+milesTxt+'</div>';
     html+='</div>';
     html+='<div class="cg-badges">';
     html+='<span class="badge '+gc+'">'+cg.gap+'h avail</span>';
@@ -662,6 +740,8 @@ function renderResults(list,reqs,maxMiles){
     html+='</div>';
   });
   wrap.innerHTML=html;
+  // Cards are on screen with their miles already; drive time fills in beside them.
+  fetchDriveTimes(list);
 }
 
 async function load(){

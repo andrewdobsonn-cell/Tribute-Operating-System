@@ -1113,8 +1113,21 @@ function makeTable(cols, rows, sectionId) {
     // Viv has no standalone /bookings/{id} route (it bounces to Tasks). Visits
     // open from the caregiver's — or, failing that, the client's — scheduling →
     // visits view, so deep-link there.
+    //
+    // That view also takes NO date. Verified 2026-10-05 two ways: paging the week
+    // leaves the URL untouched, and the app bundle reads no named query params at
+    // all. The week is component state, so it always opens on TODAY. Since this
+    // audit runs over a CLOSED week, every one of these links lands on the wrong
+    // week by definition (Megan, Weekly Audit tab). We cannot fix that from our
+    // side, so the link says what it will do and names the date to page back to.
     const vivLink = r._cgid ? `https://tribute.mavencare.com/caregivers/${esc(r._cgid)}/dashboard/scheduling/visits`
                   : r._cid ? `https://tribute.mavencare.com/clients/${esc(r._cid)}/dashboard/scheduling/visits` : '';
+    const _rowDate = r['Date'] || r['Visit Date'] || r['Day'] || '';
+    const _who = r._cgid ? 'caregiver' : 'client';
+    const vivTitle = esc(vivLink
+      ? (`Opens this ${_who}'s visits in Viv. Viv always opens on the current week`
+         + (_rowDate ? `, so page back to ${_rowDate}.` : '.'))
+      : '');
     const cells = cols.map(c => {
       const val = r[c]||'';
       if (c==='Action') {
@@ -1123,14 +1136,14 @@ function makeTable(cols, rows, sectionId) {
           return `<td><button type="button" class="fixbtn ttadd" onclick="ttAdd(${ri},this)" title="Add this Travel Time to the caregiver's Viv schedule">➕ Add ${esc(r['Gap Hrs'])}h to Viv</button>${vivLink?` <a href="${vivLink}" target="_blank" style="font-size:11px;color:var(--t3)">open</a>`:''}</td>`;
         if (sectionId==='ts' && r._cgid && Number(r.owed)>0 && !/⚠/.test(r['Flags']||''))
           return `<td><button type="button" class="fixbtn tsadd" onclick="tsAdd(${ri},this)" title="Add this TS Admin Time to the caregiver's Viv schedule">➕ Add ${esc(val.replace(/^Create /,'').replace(/ TS Admin Time.*$/,''))} to Viv</button>${vivLink?` <a href="${vivLink}" target="_blank" style="font-size:11px;color:var(--t3)">open</a>`:''}</td>`;
-        if (vivLink) return `<td><a href="${vivLink}" target="_blank" class="pill ${sev}" style="text-decoration:none" title="Open in Viv (scheduling → visits)">${esc(val)}</a></td>`;
+        if (vivLink) return `<td><a href="${vivLink}" target="_blank" class="pill ${sev}" style="text-decoration:none" title="${vivTitle}">${esc(val)}</a></td>`;
         return `<td><span class="pill ${sev}">${esc(val)}</span></td>`;
       }
       if (c==='Status') return `<td><span class="stag" style="color:var(--${sev==='error'?'red':sev==='warn'?'yellow':'blue'})">${esc(val)}</span></td>`;
       if (c==='Flags'||c==='Missing') return `<td class="fc">${esc(val)}</td>`;
       if (c==='Caregiver'&&r._cgid&&val) return `<td><a href="https://tribute.mavencare.com/caregivers/${esc(r._cgid)}/dashboard/summary" target="_blank" style="color:var(--blue);text-decoration:none;border-bottom:1px dashed var(--bd2)">${esc(val)}</a></td>`;
       if (c==='Client'&&r._cid&&val) return `<td><a href="https://tribute.mavencare.com/clients/${esc(r._cid)}/dashboard/summary" target="_blank" style="color:var(--blue);text-decoration:none;border-bottom:1px dashed var(--bd2)">${esc(val)}</a></td>`;
-      if ((c==='Date'||c==='Time')&&vivLink&&val) return `<td><a href="${vivLink}" target="_blank" style="color:var(--t1);text-decoration:none;border-bottom:1px dashed var(--bd2)">${esc(val)}</a></td>`;
+      if ((c==='Date'||c==='Time')&&vivLink&&val) return `<td><a href="${vivLink}" target="_blank" title="${vivTitle}" style="color:var(--t1);text-decoration:none;border-bottom:1px dashed var(--bd2)">${esc(val)}</a></td>`;
       return `<td>${esc(val)}</td>`;
     }).join('');
     const fixCell = `<td class="fixcell"><button type="button" class="fixbtn" onclick="explainFlag('${sectionId}',${ri},this)">💡 Fix</button></td>`;
