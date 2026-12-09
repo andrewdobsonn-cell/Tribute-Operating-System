@@ -1086,9 +1086,20 @@ function renderList(){
   var html='';
   html+='<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">';
   html+='<input class="srch" type="text" id="cgSrch" placeholder="Search by name, market, MCE, or type..." oninput="listSearch=this.value;renderListTable()" style="flex:1;min-width:200px;margin:0">';
+  // Market, then type (Tory 12/8: "all the overnight Caregivers in Massachusetts").
+  var byState={};
+  (data.caregivers||[]).forEach(function(c){ if(!c.state)return; (byState[c.state]=byState[c.state]||{}); if(c.market)byState[c.state][c.market]=true; });
+  html+='<select onchange="filterByMarket(this.value)" title="A whole state, or one market in it" style="font-size:11px;padding:7px 10px;border:.5px solid var(--border2);border-radius:var(--r);background:var(--bg2);color:var(--text);cursor:pointer">';
+  html+='<option value="">All markets</option>';
+  Object.keys(byState).sort().forEach(function(st){
+    html+='<optgroup label="'+st+'"><option value="state:'+st+'"'+(listMarketFilter==='state:'+st?' selected':'')+'>All of '+st+'</option>';
+    Object.keys(byState[st]).sort().forEach(function(m){ html+='<option value="mkt:'+m.replace(/"/g,'&quot;')+'"'+(listMarketFilter==='mkt:'+m?' selected':'')+'>'+m+'</option>'; });
+    html+='</optgroup>';
+  });
+  html+='</select>';
   html+='<select onchange="filterByType(this.value)" style="font-size:11px;padding:7px 10px;border:.5px solid var(--border2);border-radius:var(--r);background:var(--bg2);color:var(--text);cursor:pointer">';
   html+='<option value="">All types</option>';
-  ['Live-In','Overnight','Long Hour','Short Hour'].forEach(function(t){html+='<option>'+t+'</option>';});
+  ['Live-In','Overnight','Long Hour','Short Hour'].forEach(function(t){html+='<option'+(listTypeFilter===t?' selected':'')+'>'+t+'</option>';});
   html+='</select>';
   html+='<select onchange="filterByTS(this.value)" style="font-size:11px;padding:7px 10px;border:.5px solid var(--border2);border-radius:var(--r);background:var(--bg2);color:var(--text);cursor:pointer">';
   html+='<option value="">All TS</option>';
@@ -1113,6 +1124,8 @@ function renderList(){
 }
 
 var listTypeFilter='';
+var listMarketFilter='';
+function filterByMarket(v){listMarketFilter=v;renderListTable();}
 var listBucketFilter='';
 var listTSFilter='';
 
@@ -1124,6 +1137,8 @@ function renderListTable(){
   var cgs=getFiltered();
   var lq=listSearch.toLowerCase();
   if(lq)cgs=cgs.filter(function(c){return c.name.toLowerCase().includes(lq)||c.market.toLowerCase().includes(lq)||c.assignee.toLowerCase().includes(lq)||c.cgType.toLowerCase().includes(lq);});
+  if(listMarketFilter.indexOf('state:')===0){ var _st=listMarketFilter.slice(6); cgs=cgs.filter(function(c){return c.state===_st;}); }
+  else if(listMarketFilter.indexOf('mkt:')===0){ var _mk=listMarketFilter.slice(4); cgs=cgs.filter(function(c){return c.market===_mk;}); }
   if(listTypeFilter)cgs=cgs.filter(function(c){return c.cgType===listTypeFilter;});
   if(listBucketFilter)cgs=cgs.filter(function(c){return c.bucket===listBucketFilter;});
   if(listTSFilter==='any')cgs=cgs.filter(function(c){return c.tsThreshold>0;});
