@@ -214,6 +214,7 @@ tbody td{padding:9px 13px;color:var(--t1);vertical-align:middle}
     </div>
     <div class="tb-r">
       <span class="tb-tot" id="dash-total" title="Click to reset all filters" onclick="resetFilters()">— issues</span>
+      <button class="tb-reset" onclick="openAuditWatch()">Viv Audit Watch</button>
       <button class="tb-reset" onclick="startOver()">↩ New Week</button>
     </div>
   </header>
@@ -2062,14 +2063,18 @@ function awPropShift(p){
   if(p.endShift) bits.push('end '+m(p.endShift)+(p.endShift>0?' later':' earlier'));
   return bits.length?' ('+bits.join(', ')+')':'';
 }
+// Opens from the first screen or from a loaded week, and Back returns to whichever it was.
+let awFrom='upload-screen';
 function openAuditWatch(){
-  document.getElementById('upload-screen').style.display='none';
+  const dash=document.getElementById('dashboard-screen');
+  awFrom=(dash&&getComputedStyle(dash).display!=='none')?'dashboard-screen':'upload-screen';
+  document.getElementById(awFrom).style.display='none';
   document.getElementById('watch-screen').style.display='flex';
   loadAuditWatch();
 }
 function closeAuditWatch(){
   document.getElementById('watch-screen').style.display='none';
-  document.getElementById('upload-screen').style.display='flex';
+  document.getElementById(awFrom).style.display='flex';
 }
 async function loadAuditWatch(){
   const body=document.getElementById('aw-body');
