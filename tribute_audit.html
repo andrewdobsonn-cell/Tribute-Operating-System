@@ -47,6 +47,35 @@ input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer}
 .run-btn:active{transform:translateY(0)}
 .run-btn:disabled{opacity:.45;pointer-events:none}
 
+/* ── AUDIT WATCH ── */
+.aw-open{background:none;border:none;color:var(--t2);font-family:var(--sans);font-size:13px;font-weight:600;cursor:pointer;padding:4px 8px;margin-top:-14px}
+.aw-open:hover{color:var(--orange-fg)}
+#watch-screen{display:none;flex-direction:column;min-height:100vh}
+.aw-wrap{max-width:1080px;width:100%;margin:0 auto;padding:26px 22px 60px}
+.aw-h1{font-family:var(--display);font-size:24px;font-weight:700;letter-spacing:-.02em;margin-bottom:8px}
+.aw-lead{font-size:14px;line-height:1.6;color:var(--t2);max-width:820px}
+.aw-lead b{color:var(--t1);font-weight:600}
+.aw-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:22px 0 8px}
+.aw-tile{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;box-shadow:var(--sh-card)}
+.aw-tile .n{font-family:var(--display);font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.aw-tile .l{font-size:12px;color:var(--t2);margin-top:6px;line-height:1.45}
+.aw-h2{font-family:var(--display);font-size:16px;font-weight:600;margin:30px 0 4px}
+.aw-sub{font-size:12.5px;color:var(--t2);line-height:1.55;margin-bottom:12px;max-width:820px}
+.aw-card{background:var(--card);border:1px solid var(--bd);border-radius:14px;box-shadow:var(--sh-card);overflow-x:auto}
+.aw-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.aw-t th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);font-weight:600;padding:11px 14px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.aw-t td{padding:10px 14px;border-bottom:1px solid var(--bd);vertical-align:top;line-height:1.45}
+.aw-t tr:last-child td{border-bottom:none}
+.aw-t td.num,.aw-t th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.aw-pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.aw-pill.good{background:var(--teal-soft);color:var(--teal-fg)}
+.aw-pill.mid{background:var(--amber-soft);color:var(--amber-fg)}
+.aw-pill.bad{background:var(--danger-soft);color:var(--danger-fg)}
+.aw-pill.none{background:var(--card2);color:var(--t2)}
+.aw-muted{color:var(--t3)}
+.aw-note{font-size:12px;color:var(--t2);line-height:1.6;margin-top:26px;max-width:820px}
+.aw-empty{padding:22px 18px;color:var(--t2);font-size:13px}
+
 /* ── PROCESSING ── */
 #processing-screen{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:18px}
 .proc-title{font-family:var(--display);font-size:18px;font-weight:600;color:var(--t1)}
@@ -148,6 +177,24 @@ tbody td{padding:9px 13px;color:var(--t1);vertical-align:middle}
     </div>
   </div>
   <button class="run-btn" id="run-btn" onclick="runDashboard()">Load from Viv →</button>
+  <button class="aw-open" onclick="openAuditWatch()">Viv Audit Watch →</button>
+</div>
+
+<!-- AUDIT WATCH SCREEN -->
+<div id="watch-screen">
+  <header class="topbar">
+    <div class="tb-l">
+      <span class="tb-logo">Tribute<span class="dot">.</span></span>
+      <span class="tb-pulse pulse"></span>
+      <span class="tb-kicker">Viv Audit Watch</span>
+      <span class="tb-wk" id="aw-when">—</span>
+    </div>
+    <div class="tb-r">
+      <button class="tb-reset" onclick="loadAuditWatch()">Refresh</button>
+      <button class="tb-reset" onclick="closeAuditWatch()">↩ Back</button>
+    </div>
+  </header>
+  <div class="aw-wrap" id="aw-body"></div>
 </div>
 
 <!-- PROCESSING SCREEN -->
@@ -1973,6 +2020,162 @@ async function riReview(key){
 
 // Initialize on page load
 window.addEventListener('DOMContentLoaded', initializeDatePicker);
+
+// ── Viv Audit Watch ──
+// Andrew, 2026-12-10: before anything approves visits on its own in Viv's
+// Visit Audit, "monitor, see if your response matches what was done and we can
+// have a few weeks of data." The server (vivProxy viv_audit_watch, rules in
+// lib/vivAuditLanes.js) writes down every visit waiting for approval once an
+// hour, with what the rules would do, and scores it once the office approves.
+// This screen only reads that log. Nothing on it approves or edits a visit.
+const AW_URL='https://tribute-api-prod-bkc4hfcwf3f2f6bf.centralus-01.azurewebsites.net/api/vivProxy?endpoint=viv_audit_watch&detail=1';
+const AW_ACTION={approve_as_scheduled:'Approve with no change',move_time:'Change the start or end time',
+  split_remainder:'Shorten the visit; bill and pay the rest as a cancelled visit',shortened_no_remainder:'Shorten the visit; the rest not billed',
+  no_proposal:'No suggestion'};
+const AW_FLAG={earlyCheckIn:'Early check-in',lateCheckIn:'Late check-in',earlyCheckOut:'Early check-out',lateCheckOut:'Late check-out',
+  missingGpsReason:'GPS out of fence at check-in',missingGpsReasonOut:'GPS out of fence at check-out',noEvvData:'Missing GPS coordinates',
+  bookingsOverlap:'Client overlap',caregiverOverlap:'Caregiver overlap',noCheckIn:'No check-in',noCheckOut:'No check-out',
+  canceledWithClientRate:'Verify cancelled visit',canceledWithNonZeroBill:'Cancelled with billable hours',canceledWithNonZeroPay:'Cancelled with payable hours',
+  newComment:'New comment',taskIncomplete:'Task incomplete',dailyMaximumForBookingType:'Daily maximum for visit type',rateInconsistency:'Rate inconsistency'};
+const awAct=a=>AW_ACTION[a]||a||'No suggestion';
+const awFlags=fl=>(fl||[]).map(f=>AW_FLAG[f.key]||f.key||'Unnamed flag').join(', ')||'No flag listed';
+const awCap=s=>{s=String(s||'');return s.charAt(0).toUpperCase()+s.slice(1);};
+const awPct=(a,b)=>b?Math.round(100*a/b)+'%':'';
+const awDay=s=>s?new Date(String(s).slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}):'';
+const awWhen=s=>s?new Date(s).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+function awPill(match,total){
+  if(!total) return '<span class="aw-pill none">No outcomes yet</span>';
+  const p=100*match/total, cls=p>=95?'good':p>=80?'mid':'bad';
+  return '<span class="aw-pill '+cls+'">'+match+' of '+total+' ('+Math.round(p)+'%)</span>';
+}
+function awShift(o){
+  if(!o) return '';
+  const bits=[], m=v=>Math.abs(Math.round(v))+' min';
+  if(o.actualStartShift) bits.push('start '+m(o.actualStartShift)+(o.actualStartShift>0?' later':' earlier'));
+  if(o.actualEndShift) bits.push('end '+m(o.actualEndShift)+(o.actualEndShift>0?' later':' earlier'));
+  return bits.length?' ('+bits.join(', ')+')':'';
+}
+function awPropShift(p){
+  if(!p) return '';
+  const bits=[], m=v=>Math.abs(Math.round(v))+' min';
+  if(p.startShift) bits.push('start '+m(p.startShift)+(p.startShift>0?' later':' earlier'));
+  if(p.endShift) bits.push('end '+m(p.endShift)+(p.endShift>0?' later':' earlier'));
+  return bits.length?' ('+bits.join(', ')+')':'';
+}
+function openAuditWatch(){
+  document.getElementById('upload-screen').style.display='none';
+  document.getElementById('watch-screen').style.display='flex';
+  loadAuditWatch();
+}
+function closeAuditWatch(){
+  document.getElementById('watch-screen').style.display='none';
+  document.getElementById('upload-screen').style.display='flex';
+}
+async function loadAuditWatch(){
+  const body=document.getElementById('aw-body');
+  body.innerHTML='<div class="aw-empty">Loading the watch log…</div>';
+  let d;
+  try{
+    const token=(window.tributeKsfGate&&window.tributeKsfGate.getToken)?await window.tributeKsfGate.getToken():null;
+    const r=await fetch(AW_URL,{cache:'no-store',headers:token?{Authorization:'Bearer '+token}:{}});
+    d=await r.json().catch(()=>({error:'the server answered '+r.status}));
+    if(!r.ok||d.error) throw new Error(d.error||('the server answered '+r.status));
+  }catch(e){
+    body.innerHTML='<div class="aw-h1">Viv Audit Watch</div><div class="aw-card"><div class="aw-empty">The watch log could not be read: '+esc(e.message)+'</div></div>';
+    return;
+  }
+  renderAuditWatch(d);
+}
+function renderAuditWatch(d){
+  const visits=d.visits||[], runs=d.lastRuns||[], last=runs[runs.length-1]||null;
+  document.getElementById('aw-when').textContent=last?('Last snapshot '+awWhen(last.at)):'No snapshot yet';
+  const done=visits.filter(v=>v.outcome&&v.outcome.state==='approved');
+  const scored=done.filter(v=>v.outcome.scored);
+  const auto=visits.filter(v=>v.lane==='auto'), autoScored=scored.filter(v=>v.lane==='auto');
+  const autoSame=autoScored.filter(v=>v.outcome.match).length;
+  const other=scored.filter(v=>v.lane!=='auto'&&v.proposal&&v.proposal.action!=='no_proposal');
+  const otherSame=other.filter(v=>v.outcome.match).length;
+  const waiting=visits.filter(v=>!v.outcome);
+  let h='';
+  h+='<div class="aw-h1">Viv Audit Watch</div>';
+  h+='<div class="aw-lead"><b>What this is testing:</b> could a fixed set of rules approve visits in Viv\'s Visit Audit the way the office does? '
+    +'Once an hour, every visit waiting for approval is written down here with what the rules would do. When the office approves the visit, the two are compared. '
+    +'<b>Nothing is approved or changed by this.</b> It only watches.'+(d.since?' Watching since '+esc(awWhen(d.since))+'.':'')+'</div>';
+
+  h+='<div class="aw-tiles">';
+  h+='<div class="aw-tile"><div class="n">'+visits.length+'</div><div class="l">visits written down while waiting for approval</div></div>';
+  h+='<div class="aw-tile"><div class="n">'+done.length+'</div><div class="l">of those since approved by the office</div></div>';
+  h+='<div class="aw-tile"><div class="n">'+(autoScored.length?awPct(autoSame,autoScored.length):'—')+'</div><div class="l">'
+    +(autoScored.length?('of the '+autoScored.length+' visits the rules would have approved on their own, the office approved '+autoSame+' with no change'):'no outcome yet on the visits the rules would approve on their own ('+auto.length+' written down)')+'</div></div>';
+  h+='<div class="aw-tile"><div class="n">'+(other.length?awPct(otherSame,other.length):'—')+'</div><div class="l">'
+    +(other.length?('of the '+other.length+' visits left for a person, the office did what the rules suggested on '+otherSame):'no outcome yet on the visits left for a person')+'</div></div>';
+  h+='</div>';
+
+  // By situation
+  const groups={};
+  for(const v of visits){
+    const a=(v.proposal&&v.proposal.action)||'no_proposal';
+    const k=(v.lane==='auto'?'A':'B')+'|'+v.situation+'|'+a;
+    const g=groups[k]||(groups[k]={lane:v.lane==='auto'?'auto':'person',situation:v.situation,action:a,n:0,approved:0,scored:0,same:0,other:{}});
+    g.n++;
+    const o=v.outcome;
+    if(o&&o.state==='approved'){ g.approved++; if(o.scored){ g.scored++; if(o.match) g.same++; else g.other[o.actual]=(g.other[o.actual]||0)+1; } }
+  }
+  const rows=Object.values(groups).sort((a,b)=>b.n-a.n);
+  h+='<div class="aw-h2">By situation</div>';
+  h+='<div class="aw-sub">Each row is one kind of visit, what the rules would do with it, and how often the office did the same. "On its own" means the rules would approve it without a person; "left for a person" means they would only suggest.</div>';
+  h+='<div class="aw-card">';
+  if(!rows.length) h+='<div class="aw-empty">Nothing written down yet. The first snapshot runs at ten past the hour.</div>';
+  else{
+    h+='<table class="aw-t"><thead><tr><th>Situation</th><th>The rules would</th><th>Handled</th><th class="num">Visits</th><th class="num">Approved so far</th><th>Office did the same</th><th>When it differed, the office</th></tr></thead><tbody>';
+    for(const g of rows){
+      const oth=Object.entries(g.other).sort((a,b)=>b[1]-a[1]).map(x=>esc(awAct(x[0]).toLowerCase())+' ('+x[1]+')').join('; ');
+      h+='<tr><td>'+esc(awCap(g.situation))+'</td><td>'+esc(awAct(g.action))+'</td><td>'+(g.lane==='auto'?'On its own':'Left for a person')+'</td>'
+        +'<td class="num">'+g.n+'</td><td class="num">'+g.approved+'</td><td>'+(g.action==='no_proposal'?'<span class="aw-muted">not scored</span>':awPill(g.same,g.scored))+'</td><td>'+(oth||'<span class="aw-muted">—</span>')+'</td></tr>';
+    }
+    h+='</tbody></table>';
+  }
+  h+='</div>';
+
+  // Where the office did something different
+  const miss=scored.filter(v=>!v.outcome.match).sort((a,b)=>String(b.day).localeCompare(String(a.day)));
+  h+='<div class="aw-h2">Where the office did something different</div>';
+  h+='<div class="aw-sub">These are the visits to learn from. A difference on a visit the rules would have approved on their own matters most, because that visit would have gone through without a person seeing it.</div>';
+  h+='<div class="aw-card">';
+  if(!miss.length) h+='<div class="aw-empty">'+(scored.length?'None so far. Every scored visit was handled the way the rules suggested.':'No visit has an outcome yet. This fills in as the office works the queue.')+'</div>';
+  else{
+    h+='<table class="aw-t"><thead><tr><th>Visit</th><th>Caregiver</th><th>Client</th><th>Flags in Viv</th><th>Handled</th><th>The rules would</th><th>The office</th><th>Approved by</th></tr></thead><tbody>';
+    for(const v of miss.slice(0,300)){
+      h+='<tr><td>'+esc(awDay(v.day))+'<br><span class="aw-muted">'+esc(v.market||'')+'</span></td><td>'+esc(v.caregiver||'')+'</td><td>'+esc(v.client||'')+'</td>'
+        +'<td>'+esc(awFlags(v.flags))+'</td><td>'+(v.lane==='auto'?'<span class="aw-pill bad">On its own</span>':'Left for a person')+'</td>'
+        +'<td>'+esc(awAct(v.proposal&&v.proposal.action))+esc(awPropShift(v.proposal))+'</td>'
+        +'<td>'+esc(awAct(v.outcome.actual))+esc(awShift(v.outcome))+'</td><td>'+esc(v.outcome.approver||'')+'</td></tr>';
+    }
+    h+='</tbody></table>';
+    if(miss.length>300) h+='<div class="aw-empty">Showing the 300 most recent of '+miss.length+'.</div>';
+  }
+  h+='</div>';
+
+  // Waiting now
+  h+='<div class="aw-h2">Waiting for approval now</div>';
+  h+='<div class="aw-sub">Visits written down that the office has not approved yet.</div>';
+  h+='<div class="aw-card">';
+  if(!waiting.length) h+='<div class="aw-empty">Nothing is waiting.</div>';
+  else{
+    const lanes={auto:0,watch:0,blocked:0}; waiting.forEach(v=>{lanes[v.lane]=(lanes[v.lane]||0)+1;});
+    h+='<table class="aw-t"><thead><tr><th>What the rules would do</th><th class="num">Visits</th></tr></thead><tbody>'
+      +'<tr><td>Approve on their own</td><td class="num">'+(lanes.auto||0)+'</td></tr>'
+      +'<tr><td>Leave for a person, with a suggestion</td><td class="num">'+waiting.filter(v=>v.lane==='watch'&&v.proposal&&v.proposal.action!=='no_proposal').length+'</td></tr>'
+      +'<tr><td>Leave for a person, no suggestion</td><td class="num">'+waiting.filter(v=>v.lane==='watch'&&!(v.proposal&&v.proposal.action!=='no_proposal')).length+'</td></tr>'
+      +'<tr><td>Cannot be approved in Viv until a missing check-in or check-out is entered</td><td class="num">'+(lanes.blocked||0)+'</td></tr>'
+      +'</tbody></table>';
+  }
+  h+='</div>';
+
+  h+='<div class="aw-note">A snapshot is taken at ten past every hour. Viv removes a visit\'s flags the moment it is approved, so a visit that is flagged and approved between two snapshots is never written down and is missing from these counts. '
+    +'"No change" means the billed and paid times equal the original scheduled time. A split is counted when the visit was shortened and a cancelled visit for the same Caregiver follows it.</div>';
+  document.getElementById('aw-body').innerHTML=h;
+}
 </script>
 </body>
 </html>
