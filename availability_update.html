@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script>
+<script src="./entra-auth.js?v=2026-07-07c"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Update Availability — Tribute OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--orange:#FF5A1F;--orange-dark:#E25309;--orange-pale:#FBEADF;--orange-50:#FEF6F1;--charcoal:#1C1A17;--charcoal-mid:#3A362F;--gray-text:#8C857B;--gray-light:#B7B0A6;--gray-100:#F6F3EE;--gray-200:#EAE6DF;--gray-300:#E0DACE;--white:#FFFFFF;--cream:#FAF8F4;--green:#0F8F6B;--green-soft:#E2F2EC;--green-fg:#0F6E56;--red:#C8362B;--red-light:#fee2e2;--amber:#92580B;--amber-light:#F8EEDB;--shadow-sm:0 1px 2px rgba(28,26,23,0.04);--shadow-md:0 6px 24px -8px rgba(28,26,23,0.10),0 2px 6px -2px rgba(28,26,23,0.04);--r:12px;--rl:18px}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--cream);color:var(--charcoal);min-height:100vh;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.topbar{background:rgba(250,248,244,0.85);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--gray-200);padding:0 48px;display:flex;align-items:center;justify-content:space-between;height:64px;position:sticky;top:0;z-index:50}
+.topbar-tribute{font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--charcoal);text-decoration:none}
+.topbar-sub{font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray-light);margin-left:8px}
+.pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 10px;border-radius:999px}
+.pill-test{background:var(--amber-light);color:var(--amber)}
+.pill-live{background:var(--green-soft);color:var(--green-fg)}
+.pill-off{background:var(--gray-100);color:var(--gray-text);border:1px solid var(--gray-200)}
+.pill-bad{background:var(--red-light);color:var(--red)}
+.hero{background:var(--white);padding:32px 48px 26px;border-bottom:1px solid var(--gray-200);position:relative}
+.hero::before{content:'';position:absolute;top:0;left:0;width:4px;height:100%;background:var(--orange)}
+.hero-eyebrow{font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--orange);margin-bottom:8px;padding-left:20px}
+.hero-title{font-family:'Space Grotesk',Georgia,serif;font-size:32px;line-height:1.1;letter-spacing:-.025em;margin-bottom:8px;padding-left:20px}
+.hero-sub{font-size:14px;color:var(--gray-text);max-width:780px;padding-left:20px}
+.wrap{padding:24px 48px 80px;max-width:1080px}
+.card{background:var(--white);border:1px solid var(--gray-200);border-radius:var(--rl);margin-bottom:18px;box-shadow:var(--shadow-sm);padding:20px 22px}
+.card h2{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:600;letter-spacing:-.01em}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gray-text);margin-bottom:6px}
+.muted{color:var(--gray-text)}
+.small{font-size:12px}
+.help{font-size:13px;color:var(--gray-text);margin:2px 0 12px}
+input[type=text],input[type=time],input[type=date],input[type=number],select{font-family:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--gray-300);border-radius:8px;background:var(--cream);color:var(--charcoal)}
+input:focus,select:focus{outline:none;border-color:var(--orange)}
+.btn{font-family:inherit;font-size:13px;font-weight:600;padding:9px 18px;border-radius:10px;border:1px solid var(--charcoal);background:var(--charcoal);color:#fff;cursor:pointer}
+.btn:hover{opacity:.9}
+.btn-go{background:var(--orange);border-color:var(--orange)}
+.btn-go:hover{background:var(--orange-dark);opacity:1}
+.btn-plain{background:var(--white);color:var(--gray-text);border-color:var(--gray-300)}
+.btn-sm{font-size:12px;padding:7px 14px;border-radius:8px}
+.btn[disabled]{opacity:.55;cursor:default}
+.link{white-space:nowrap;background:none;border:none;font-family:inherit;font-size:12px;color:var(--gray-text);cursor:pointer;text-decoration:underline}
+.link:hover{color:var(--red)}
+.ac{position:relative}
+.ac input{width:100%;font-size:15px;padding:11px 14px;border-radius:12px;background:var(--white)}
+.ac-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;background:var(--white);border:1px solid var(--gray-300);border-radius:12px;box-shadow:var(--shadow-md);overflow:hidden;max-height:340px;overflow-y:auto}
+.ac-item{padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--gray-100);display:flex;justify-content:space-between;gap:12px}
+.ac-item:hover,.ac-item.sel{background:var(--orange-50)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:12px}
+.day{border:1px solid var(--gray-200);background:var(--cream);border-radius:12px;padding:8px;min-height:88px}
+.day b{display:block;margin-bottom:6px}
+.win{border-radius:6px;padding:4px 6px;margin-bottom:4px;line-height:1.25}
+.win-a{background:var(--green-soft);color:var(--green-fg)}
+.win-u{background:var(--gray-100);color:var(--gray-text)}
+.win small{display:block;opacity:.75}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border:1px solid var(--gray-200);background:var(--cream);border-radius:12px;padding:9px 12px;margin-bottom:8px}
+.dchk{display:inline-block;cursor:pointer}
+.dchk input{position:absolute;opacity:0;pointer-events:none}
+.dchk span{display:inline-block;width:44px;text-align:center;font-size:12px;font-weight:600;border:1px solid var(--gray-300);background:var(--white);color:var(--gray-text);border-radius:8px;padding:6px 0}
+.dchk input:checked+span{background:var(--charcoal);border-color:var(--charcoal);color:#fff}
+.dchk input:focus-visible+span{outline:2px solid var(--orange)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:820px){.two{grid-template-columns:1fr}.week{grid-template-columns:repeat(4,1fr)}.topbar,.hero,.wrap{padding-left:20px;padding-right:20px}}
+.opt{display:flex;gap:8px;margin-bottom:6px;cursor:pointer;font-size:13px}
+.opt input{margin-top:3px}
+.line{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-top:1px solid var(--gray-200);padding:8px 0;font-size:13px}
+.banner{border-radius:var(--r);padding:13px 16px;margin-bottom:16px;font-size:13.5px}
+.banner b{display:block}
+.b-ok{background:var(--green-soft);color:var(--green-fg)}
+.b-test{background:var(--white);border:1px solid var(--gray-300)}
+.b-bad{background:var(--red-light);color:var(--red)}
+.b-warn{background:var(--amber-light);color:var(--amber)}
+ul.changes{padding-left:20px;font-size:13.5px}
+ul.changes li{margin-bottom:5px}
+table.log{width:100%;border-collapse:collapse;font-size:13px}
+table.log td{padding:9px 10px 9px 0;border-top:1px solid var(--gray-200);vertical-align:top}
+.loading{padding:40px;text-align:center;color:var(--gray-text)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div><a href="index_live.html" class="topbar-tribute">Tribute</a><span class="topbar-sub">Operating System</span></div>
+  <div style="display:flex;gap:8px;align-items:center"><span class="pill pill-test">Testing</span><span id="modePill"></span></div>
+</div>
+
+<div class="hero">
+  <div class="hero-eyebrow">Scheduling</div>
+  <h1 class="hero-title">Update Availability</h1>
+  <p class="hero-sub">Change a caregiver's availability here and it is entered in Viv for you: the weekly hours, a single extra day, or time they cannot work. This page is in testing, so tell Andrew about anything that looks off.</p>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <div class="eyebrow">Find a caregiver</div>
+    <div class="ac">
+      <input type="text" id="q" placeholder="Start typing a name" autocomplete="off" oninput="onSearch()" onkeydown="onSearchKey(event)" onblur="setTimeout(hideSugg,180)" onfocus="onSearch()">
+      <div class="ac-list" id="sugg" hidden></div>
+    </div>
+    <div class="small muted" id="rosterNote" style="margin-top:6px">Loading the caregiver list...</div>
+  </div>
+
+  <div id="banner"></div>
+  <div id="main"></div>
+  <div id="recent"></div>
+</div>
+
+<script>
+var API_BASE = 'https://tribute-api-prod-bkc4hfcwf3f2f6bf.centralus-01.azurewebsites.net/api/';
+// Local development only: point at a local API with ?api=http://127.0.0.1:7071/api/
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { var _q = new URLSearchParams(location.search).get('api'); if (_q) API_BASE = _q; }
+var TOOL = API_BASE + 'availability-tool';
+var state = { roster: [], view: null, preview: null, payload: null, sel: -1, matches: [], busy: false };
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(id){ return document.getElementById(id); }
+
+async function authFetch(url, opts) {
+  opts = Object.assign({}, opts || {});
+  var t = (window.tributeKsfGate && window.tributeKsfGate.getToken) ? await window.tributeKsfGate.getToken() : null;
+  if (t) opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + t });
+  return fetch(url, opts);
+}
+async function call(op, body) {
+  var opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+  var url = TOOL + '?op=' + op + (body ? '' : (op === 'caregiver' ? '&id=' + encodeURIComponent(state.loadingId) : ''));
+  var r = await authFetch(url, opts);
+  var data = {};
+  try { data = await r.json(); } catch (e) { data = {}; }
+  if (!r.ok) {
+    var msg = data.error || ('The server answered ' + r.status + '.');
+    if (r.status === 401) msg = 'Your sign-in has lapsed. Reload the page to sign in again.';
+    throw new Error(msg);
+  }
+  return data;
+}
+function setBanner(kind, title, text) {
+  $('banner').innerHTML = kind ? '<div class="banner ' + kind + '"><b>' + esc(title) + '</b>' + esc(text || '') + '</div>' : '';
+}
+function setMode(on) {
+  $('modePill').innerHTML = on ? '<span class="pill pill-live">Saves go to Viv</span>' : '<span class="pill pill-off">Test mode: nothing is written to Viv</span>';
+}
+function when(iso) {
+  var d = new Date(iso);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(' ', '');
+}
+
+// ── search ───────────────────────────────────────────────────────────────────
+function cgName(c){ return (c.name || [c.fn, c.ln].filter(Boolean).join(' ') || '').trim(); }
+async function loadRoster() {
+  try {
+    var r = await authFetch(API_BASE + 'vivProxy?endpoint=caregiver_supply');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var d = await r.json();
+    state.roster = (d.caregivers || []).filter(function(c){ return c.id && cgName(c); })
+      .map(function(c){ return { id: c.id, name: cgName(c), market: c.market || '', status: c.status || '' }; })
+      .sort(function(a, b){ return a.name.localeCompare(b.name); });
+    $('rosterNote').textContent = 'Pick a caregiver to see what Viv holds for them.';
+  } catch (e) {
+    $('rosterNote').textContent = 'The caregiver list could not be loaded (' + e.message + '). Reload the page to try again.';
+  }
+}
+function onSearch() {
+  var q = $('q').value.trim().toLowerCase();
+  var box = $('sugg');
+  if (q.length < 2) { box.hidden = true; return; }
+  var words = q.split(/\s+/);
+  state.matches = state.roster.filter(function(c){ var n = c.name.toLowerCase(); return words.every(function(w){ return n.indexOf(w) >= 0; }); })
+    .sort(function(a, b){ return (a.status === 'hired' ? 0 : 1) - (b.status === 'hired' ? 0 : 1); }).slice(0, 12);
+  state.sel = -1;
+  box.innerHTML = state.matches.length ? state.matches.map(function(c, i){
+    return '<div class="ac-item" data-i="' + i + '" onmousedown="pick(' + i + ')"><span>' + esc(c.name) + '</span><span class="small muted">' + esc(c.market) + (c.status && c.status !== 'hired' ? ' · ' + esc(c.status) : '') + '</span></div>';
+  }).join('') : '<div class="ac-item muted">No caregiver matches that.</div>';
+  box.hidden = false;
+}
+function onSearchKey(e) {
+  if ($('sugg').hidden || !state.matches.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    state.sel = (state.sel + (e.key === 'ArrowDown' ? 1 : -1) + state.matches.length) % state.matches.length;
+    Array.prototype.forEach.call($('sugg').children, function(el, i){ el.classList.toggle('sel', i === state.sel); });
+  } else if (e.key === 'Enter') { e.preventDefault(); pick(state.sel < 0 ? 0 : state.sel); }
+}
+function hideSugg(){ $('sugg').hidden = true; }
+function pick(i) {
+  var c = state.matches[i]; if (!c) return;
+  $('q').value = c.name; hideSugg();
+  openCaregiver(c.id);
+}
+
+// ── load + render a caregiver ────────────────────────────────────────────────
+async function openCaregiver(id) {
+  state.loadingId = id; state.preview = null;
+  setBanner();
+  $('main').innerHTML = '<div class="loading">Reading Viv...</div>';
+  try { show(await call('caregiver')); }
+  catch (e) { $('main').innerHTML = ''; setBanner('b-bad', 'Could not open this caregiver', e.message); }
+}
+function show(v) {
+  state.view = v; state.preview = null;
+  setMode(v.writesOn);
+  if (v.result) {
+    var r = v.result;
+    setBanner(!r.ok ? 'b-bad' : (r.dryRun ? 'b-test' : 'b-ok'), (!r.ok ? 'Not saved: ' : (r.dryRun ? 'Test only: ' : 'Saved: ')) + r.summary, r.detail);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  render();
+  loadRecent();
+}
+function weekHtml(week) {
+  return '<div class="week">' + week.map(function(c){
+    var inner = c.available.map(function(w){ return '<div class="win win-a">' + esc(w.label) + (w.tag ? '<small>' + esc(w.tag) + '</small>' : '') + '</div>'; }).join('')
+      + c.unavailable.map(function(w){ return '<div class="win win-u">Not ' + esc(w.label) + (w.tag ? '<small>' + esc(w.tag) + '</small>' : '') + '</div>'; }).join('');
+    return '<div class="day"><b>' + esc(c.name) + '</b>' + (inner || '<span class="muted">Nothing entered</span>') + '</div>';
+  }).join('') + '</div>';
+}
+function rowHtml(r, i, names) {
+  return '<div class="row" data-row="' + i + '"><div style="display:flex;gap:4px">' + names.map(function(n, d){
+    return '<label class="dchk"><input type="checkbox" data-day="' + d + '"' + (r.days.indexOf(d) >= 0 ? ' checked' : '') + '><span>' + n + '</span></label>';
+  }).join('') + '</div><div class="muted" style="display:flex;align-items:center;gap:6px"><input type="time" data-f="start" value="' + esc(r.start) + '"> to <input type="time" data-f="end" value="' + esc(r.end) + '"></div>'
+    + '<button type="button" class="link" style="margin-left:auto" onclick="clearRow(' + i + ')">Clear row</button></div>';
+}
+function logHtml(list, withName) {
+  if (!list || !list.length) return '<div class="muted" style="margin-top:6px">Nothing yet.</div>';
+  return '<table class="log">' + list.map(function(e){
+    var pill = !e.ok ? '<span class="pill pill-bad">Not saved</span>' : e.dryRun ? '<span class="pill pill-off">Test only</span>'
+      : e.undoneAt ? '<span class="pill pill-off">Put back</span>' : '<span class="pill pill-live">In Viv</span>';
+    return '<tr><td class="small muted" style="white-space:nowrap">' + esc(when(e.at)) + '</td>'
+      + (withName ? '<td style="white-space:nowrap"><a href="#" onclick="openCaregiver(\'' + esc(e.cg) + '\');return false" style="color:var(--charcoal);font-weight:600">' + esc(e.cgName || '') + '</a></td>' : '')
+      + '<td>' + esc(e.summary) + '<div class="small" style="color:' + (e.ok ? 'var(--gray-text)' : 'var(--red)') + '">' + esc(e.detail) + '</div></td>'
+      + '<td class="small muted" style="white-space:nowrap">' + esc(e.byName || e.by || '') + '</td><td style="text-align:right;white-space:nowrap">' + pill + '</td></tr>';
+  }).join('') + '</table>';
+}
+
+function render() {
+  var v = state.view, o = v.options, names = o.dayNames;
+  var rows = v.rows.slice();
+  while (rows.length < Math.max(4, v.rows.length + 1)) rows.push({ days: [], start: '', end: '' });
+  var tomorrow = new Date(Date.parse(v.today + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+  var h = '';
+  h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px"><div><h2>' + esc(v.name) + '</h2>'
+    + '<div class="eyebrow" style="margin:4px 0 0">In Viv right now</div></div>'
+    + '<div class="small muted" style="text-align:right">Desired hours ' + esc(v.hours == null ? 0 : v.hours) + ' a week' + (v.notes ? '<br>' + esc(v.notes) : '') + '</div></div>' + weekHtml(v.week) + '</div>';
+
+  // weekly
+  h += '<div class="card" id="weeklyCard"><h2>Change the weekly availability</h2>'
+    + '<p class="help">Tick the days and give the hours. For overnights, put the evening start and the morning end on the day the visit starts, and the split at midnight is done for you. You see the change before anything is saved.</p>'
+    + '<div class="small" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px"><span class="muted">Fill the first row with:</span>'
+    + '<button type="button" class="btn btn-plain btn-sm" onclick="fillRow(\'07:00\',\'20:00\')">Long hour days, 7am to 8pm</button>'
+    + '<button type="button" class="btn btn-plain btn-sm" onclick="fillRow(\'19:00\',\'08:00\')">Overnights, 7pm to 8am</button></div>'
+    + '<div id="rows">' + rows.map(function(r, i){ return rowHtml(r, i, names); }).join('') + '</div>'
+    + '<div class="two" style="margin-top:14px"><div><div class="eyebrow">Hours they are not available each week</div>'
+    + Object.keys(o.unavailModes).map(function(k){ return '<label class="opt"><input type="radio" name="mode" value="' + k + '"' + (k === 'keep' ? ' checked' : '') + '><span>' + esc(o.unavailModes[k]) + '</span></label>'; }).join('')
+    + '</div><div><div class="eyebrow">Desired hours a week</div><input type="number" id="hours" min="0" max="168" step="0.5" style="width:100px" value="' + esc(v.hours == null ? '' : v.hours) + '">'
+    + ' <span class="small muted">The hours above add up to ' + esc(v.gridHours) + '</span>'
+    + '<div class="eyebrow" style="margin-top:12px">Employment preference</div><div style="display:flex;flex-wrap:wrap;gap:4px 16px">'
+    + Object.keys(o.prefLabels).map(function(k){ return '<label style="font-size:13px;cursor:pointer"><input type="checkbox" data-pref="' + k + '"' + (v.prefs[k] ? ' checked' : '') + '> ' + esc(o.prefLabels[k]) + '</label>'; }).join('')
+    + '</div></div></div>'
+    + '<div class="eyebrow" style="margin-top:12px">Availability note</div><input type="text" id="notes" style="width:100%" value="' + esc(v.notes) + '">'
+    + '<div class="small muted" style="margin-top:4px">' + (v.hasOther ? 'This caregiver has hours that repeat every other week, so the note is left as you type it.' : 'Leave the note alone and it is rewritten to match the new hours. You can still edit it before saving.') + '</div>'
+    + '<div style="margin-top:14px"><button class="btn" onclick="doPreview(this)">Check the change</button></div>'
+    + '<div id="preview"></div></div>';
+
+  // one day + temp
+  h += '<div class="two"><div class="card"><h2>Add one extra day</h2>'
+    + '<p class="help">Available on a single date, outside the weekly hours. If they are marked unavailable that day of the week, that date is opened for you.</p>'
+    + '<div class="muted" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input type="date" id="odDay" min="' + v.today + '" value="' + tomorrow + '">'
+    + '<input type="time" id="odStart" value="07:00"> to <input type="time" id="odEnd" value="20:00"><button class="btn btn-sm" onclick="oneDayAdd(this)">Add</button></div>'
+    + '<div class="eyebrow" style="margin-top:16px">Upcoming one-day blocks</div>'
+    + (v.oneDays.length ? v.oneDays.map(function(d, i){ return '<div class="line"><span>' + esc(d.dateLabel) + ' <span class="muted">' + esc(d.label) + '</span></span><button class="link" onclick="oneDayRemove(' + i + ',this)">Remove</button></div>'; }).join('') : '<div class="muted">None.</div>')
+    + '</div><div class="card"><h2>Add time they cannot work</h2>'
+    + '<p class="help">Temporary unavailability, approved as soon as it is added, so they show as a no on every list. Booked visits are never changed from here.</p>'
+    + '<div class="muted" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px"><input type="date" id="tFirst" min="' + v.today + '" value="' + v.today + '"> to <input type="date" id="tLast" min="' + v.today + '"></div>'
+    + '<div class="muted" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px"><input type="time" id="tStart"> to <input type="time" id="tEnd"><span class="small">Leave the times empty for whole days</span></div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px"><select id="tKind">' + Object.keys(o.tempTypes).map(function(k){ return '<option value="' + k + '"' + (k === 'other' ? ' selected' : '') + '>' + esc(o.tempTypes[k]) + '</option>'; }).join('') + '</select>'
+    + '<input type="text" id="tReason" maxlength="200" placeholder="Reason, for example: said no to Saturday" style="flex:1;min-width:180px"></div>'
+    + '<button class="btn btn-sm" onclick="tempAdd(this)">Add</button>'
+    + '<div class="eyebrow" style="margin-top:16px">Current and upcoming</div>'
+    + (v.tempError ? '<div style="color:var(--red)">' + esc(v.tempError) + '</div>' : '')
+    + (v.temps.length ? v.temps.map(function(t){ return '<div class="line"><span>' + esc(t.when) + '<span class="small muted" style="display:block">' + esc(t.type) + (t.status !== 'approved' ? ' · ' + esc(t.status) : '') + (t.reason ? ' · ' + esc(t.reason) : '') + '</span></span><button class="link" onclick="tempCancel(\'' + esc(t.id) + '\',this)">Cancel it</button></div>'; }).join('') : (v.tempError ? '' : '<div class="muted">None.</div>'))
+    + '</div></div>';
+
+  h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="eyebrow">Changes made here for ' + esc(v.name) + '</div>'
+    + (v.undoId ? '<button class="link" onclick="undo(this)">Undo the last weekly change</button>' : '') + '</div>' + logHtml(v.changes, false) + '</div>';
+  $('main').innerHTML = h;
+}
+
+// ── weekly form ──────────────────────────────────────────────────────────────
+function fillRow(s, e) { var r = document.querySelector('[data-row="0"]'); r.querySelector('[data-f=start]').value = s; r.querySelector('[data-f=end]').value = e; }
+function clearRow(i) {
+  var r = document.querySelector('[data-row="' + i + '"]');
+  r.querySelectorAll('input[type=checkbox]').forEach(function(c){ c.checked = false; });
+  r.querySelectorAll('input[type=time]').forEach(function(c){ c.value = ''; });
+}
+function readForm() {
+  var shifts = [];
+  document.querySelectorAll('#rows .row').forEach(function(r){
+    var days = [];
+    r.querySelectorAll('input[type=checkbox]').forEach(function(c){ if (c.checked) days.push(+c.dataset.day); });
+    shifts.push({ days: days, start: r.querySelector('[data-f=start]').value, end: r.querySelector('[data-f=end]').value });
+  });
+  var prefs = {};
+  document.querySelectorAll('[data-pref]').forEach(function(c){ prefs[c.dataset.pref] = c.checked; });
+  return { id: state.view.id, shifts: shifts, mode: (document.querySelector('input[name=mode]:checked') || {}).value || 'keep',
+    hours: $('hours').value, prefs: prefs, notes: $('notes').value };
+}
+async function busy(btn, fn) {
+  if (state.busy) return;
+  state.busy = true;
+  var label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Working...'; }
+  try { await fn(); }
+  catch (e) { setBanner('b-bad', 'That did not go through', e.message); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  finally { state.busy = false; if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; } }
+}
+function doPreview(btn) {
+  busy(btn, async function(){
+    var payload = readForm();
+    var p = await call('preview', payload);
+    state.payload = payload; state.preview = p;
+    var box = $('preview');
+    if (!p.ok) {
+      box.innerHTML = '<div class="banner b-bad" style="margin-top:14px"><b>This cannot be saved as it is</b>' + esc(p.error) + '</div>';
+      return;
+    }
+    box.innerHTML = '<div style="border-top:1px solid var(--gray-200);margin-top:18px;padding-top:16px"><div class="eyebrow">What will change</div>'
+      + (p.changes.length ? '<ul class="changes">' + p.changes.map(function(c){ return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : '<div class="muted">Nothing. This matches what Viv already holds.</div>')
+      + p.warnings.map(function(w){ return '<div class="banner b-warn" style="margin:10px 0 0">' + esc(w) + '</div>'; }).join('')
+      + '<div class="eyebrow" style="margin-top:14px">After you save</div>' + weekHtml(p.afterWeek)
+      + '<div class="small muted" style="margin-top:6px">The hours add up to ' + esc(p.gridHours) + ' a week. One-day blocks are not shown here and are not changed.</div>'
+      + '<div class="eyebrow" style="margin-top:14px">Availability note in Viv</div><input type="text" id="finalNote" style="width:100%" value="' + esc(p.note) + '">'
+      + (p.noteSuggested ? '<div class="small muted" style="margin-top:4px">Written from the new hours. Change it if it is not right.</div>' : '')
+      + '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn btn-go" onclick="doApply(this)">' + (state.view.writesOn ? 'Save to Viv' : 'Run the test save') + '</button>'
+      + '<button class="btn btn-plain" onclick="document.getElementById(\'preview\').innerHTML=\'\'">Cancel</button></div></div>';
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+}
+function doApply(btn) {
+  busy(btn, async function(){
+    var body = Object.assign({}, state.payload, { expect: state.preview.expect, notes: $('finalNote').value });
+    show(await call('apply', body));
+  });
+}
+function undo(btn) {
+  if (!confirm('Put the weekly availability back to what it was before the last change?')) return;
+  busy(btn, async function(){ show(await call('undo', { id: state.view.id, changeId: state.view.undoId })); });
+}
+function oneDayAdd(btn) {
+  busy(btn, async function(){ show(await call('one_day_add', { id: state.view.id, day: $('odDay').value, start: $('odStart').value, end: $('odEnd').value })); });
+}
+function oneDayRemove(i, btn) {
+  if (!confirm('Remove this one-day block from Viv?')) return;
+  busy(btn, async function(){ show(await call('one_day_remove', { id: state.view.id, block: state.view.oneDays[i].block })); });
+}
+function tempAdd(btn) {
+  busy(btn, async function(){
+    show(await call('temp_add', { id: state.view.id, first: $('tFirst').value, last: $('tLast').value, start: $('tStart').value,
+      end: $('tEnd').value, kind: $('tKind').value, reason: $('tReason').value }));
+  });
+}
+function tempCancel(rid, btn) {
+  if (!confirm('Cancel this temporary unavailability in Viv?')) return;
+  busy(btn, async function(){ show(await call('temp_cancel', { id: state.view.id, requestId: rid })); });
+}
+
+// ── latest changes across everyone ───────────────────────────────────────────
+async function loadRecent() {
+  try {
+    var d = await call('recent');
+    setMode(d.writesOn);
+    $('recent').innerHTML = '<div class="card"><div class="eyebrow">Latest changes made here</div>' + logHtml(d.recent, true) + '</div>';
+  } catch (e) {
+    if (!state.view) setBanner('b-bad', 'This page is not open to you yet', e.message);
+  }
+}
+
+loadRoster();
+loadRecent();
+// A link can open straight on a caregiver: availability_update.html?cg=<Viv id>
+(function(){ var cg = new URLSearchParams(location.search).get('cg'); if (cg && /^[a-f0-9]{24}$/i.test(cg)) openCaregiver(cg); })();
+</script>
+</body>
+</html>

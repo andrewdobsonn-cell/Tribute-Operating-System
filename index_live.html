@@ -52,6 +52,8 @@
   .tile-icon{ font-size:22px; width:46px; height:46px; display:grid; place-items:center; border-radius:13px; background:#FBEADF; }
   .tile-name{ font-family:'Space Grotesk',Inter,sans-serif; font-weight:600; font-size:15.5px; letter-spacing:-0.02em; color:#1C1A17; }
   .tile-desc{ font-size:12.5px; color:#8C857B; line-height:1.5; }
+  /* A tool people can use but that is still being proven. */
+  .tile-testing{ font-family:Inter,sans-serif; font-size:9.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#92580B; background:#F8EEDB; border-radius:999px; padding:2px 8px; margin-left:4px; vertical-align:2px; white-space:nowrap; }
 
   /* Embedded dashboard viewer */
   .dash-frame-wrap{ background:#fff; border:1px solid #EAE6DF; border-radius:18px; box-shadow:0 6px 24px -8px rgba(28,26,23,.10),0 2px 6px -2px rgba(28,26,23,.04); overflow:hidden; margin-top:26px; }
@@ -137,7 +139,12 @@
         <div class="tile-name">Weekly Audit</div>
         <div class="tile-desc">Exceptions on the closed week &mdash; rates, travel, EVV, coverage</div>
       </div>
-      <div class="dash-tile rise" style="animation-delay:.62s" onclick="loadDash('call_intelligence',this)"
+      <div class="dash-tile rise" style="animation-delay:.62s" onclick="loadDash('availability_update',this)">
+        <div class="tile-icon">&#128221;</div>
+        <div class="tile-name">Update Availability <span class="tile-testing">Testing</span></div>
+        <div class="tile-desc">Change a caregiver's weekly hours, add an extra day or time off, entered in Viv for you</div>
+      </div>
+      <div class="dash-tile rise" style="animation-delay:.68s" onclick="loadDash('call_intelligence',this)"
            title="Opens in a new tab — separate sign-in">
         <div class="tile-icon">&#128222;</div>
         <div class="tile-name">Call Intelligence &#8599;</div>
@@ -188,6 +195,9 @@ var DASHES = {
   // Was reachable only by raw URL, which is Megan's "one front door" complaint
   // verbatim: "Weekly Audit and Call Intelligence still live on their own URLs".
   weekly_audit:           { title:'Weekly Audit',            file:'tribute_audit.html' },
+  // In testing (2026-12-11): writes to Viv for a short list of people while it
+  // is proven. The tile carries a Testing tag until it is released to the team.
+  availability_update:    { title:'Update Availability (testing)', file:'availability_update.html' },
   /* Call Intelligence cannot be embedded: it sits on its own container app behind
    * HTTP basic auth (401 + WWW-Authenticate: Basic), and Chrome will not prompt
    * for basic-auth credentials inside a cross-origin iframe -- a framed tile would
