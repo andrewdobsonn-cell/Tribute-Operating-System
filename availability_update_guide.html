@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Update Availability: Guide — Tribute OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--orange:#FF5A1F;--charcoal:#1C1A17;--charcoal-mid:#3A362F;--gray-text:#8C857B;--gray-light:#B7B0A6;--gray-100:#F6F3EE;--gray-200:#EAE6DF;--white:#FFFFFF;--cream:#FAF8F4;--amber:#92580B;--amber-light:#F8EEDB;--green-soft:#E2F2EC;--green-fg:#0F6E56}
+html{scroll-behavior:smooth}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--cream);color:var(--charcoal);font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased}
+.topbar{background:rgba(250,248,244,0.9);backdrop-filter:blur(14px);border-bottom:1px solid var(--gray-200);padding:0 40px;display:flex;align-items:center;justify-content:space-between;height:64px;position:sticky;top:0;z-index:50}
+.topbar-tribute{font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--charcoal);text-decoration:none}
+.topbar-sub{font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray-light);margin-left:8px}
+.back{font-size:13px;font-weight:600;color:var(--charcoal);text-decoration:none;border:1px solid var(--gray-200);background:var(--white);border-radius:10px;padding:8px 14px}
+.back:hover{border-color:var(--orange)}
+.page{max-width:860px;margin:0 auto;padding:40px 28px 90px}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--orange);margin-bottom:8px}
+h1{font-family:'Space Grotesk',sans-serif;font-size:36px;line-height:1.1;letter-spacing:-.025em;margin-bottom:12px}
+.lede{font-size:17px;color:var(--charcoal-mid);margin-bottom:22px}
+.pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 10px;border-radius:999px;background:var(--amber-light);color:var(--amber);vertical-align:3px;margin-left:6px}
+.note{background:var(--amber-light);color:var(--amber);border-radius:14px;padding:14px 18px;margin:0 0 26px;font-size:14.5px}
+.note b{display:block;margin-bottom:2px}
+nav{background:var(--white);border:1px solid var(--gray-200);border-radius:16px;padding:16px 22px;margin-bottom:34px}
+nav b{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gray-text);margin-bottom:6px}
+nav ol{padding-left:20px;columns:2;column-gap:32px}
+nav a{color:var(--charcoal);text-decoration:none}
+nav a:hover{color:var(--orange)}
+section{margin-bottom:44px;scroll-margin-top:84px}
+h2{font-family:'Space Grotesk',sans-serif;font-size:23px;letter-spacing:-.015em;margin-bottom:8px}
+h2 span{color:var(--orange);margin-right:8px}
+p{margin-bottom:12px}
+ul,ol.steps{padding-left:22px;margin-bottom:14px}
+li{margin-bottom:6px}
+figure{margin:16px 0 6px;background:var(--white);border:1px solid var(--gray-200);border-radius:16px;overflow:hidden;box-shadow:0 6px 24px -10px rgba(28,26,23,.12)}
+figure img{display:block;width:100%;height:auto}
+figcaption{font-size:12.5px;color:var(--gray-text);padding:9px 16px;border-top:1px solid var(--gray-200);background:var(--gray-100)}
+.tip{border-left:3px solid var(--orange);background:var(--white);border-radius:0 12px 12px 0;padding:11px 16px;margin:12px 0;font-size:14.5px}
+.foot{font-size:13px;color:var(--gray-text);border-top:1px solid var(--gray-200);padding-top:18px}
+@media(max-width:700px){nav ol{columns:1}.topbar{padding:0 18px}h1{font-size:29px}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div><a href="index_live.html" class="topbar-tribute">Tribute</a><span class="topbar-sub">Operating System</span></div>
+  <a class="back" href="availability_update.html">Open Update Availability</a>
+</div>
+
+<div class="page">
+  <div class="eyebrow">Scheduling Suite guide</div>
+  <h1>Update Availability <span class="pill">Testing</span></h1>
+  <p class="lede">One page to change a caregiver's availability. You say what changed, and the page enters it in Viv for you: the weekly hours, a single extra day, or time they cannot work.</p>
+
+  <div class="note"><b>Right now the page is in test mode.</b>You can click through everything safely. A save shows exactly what would be entered in Viv, but nothing is written yet. The names in the pictures below are made up.</div>
+
+  <nav><b>In this guide</b>
+    <ol>
+      <li><a href="#find">Where to find it</a></li>
+      <li><a href="#caregiver">Pick the caregiver</a></li>
+      <li><a href="#now">Read what Viv holds now</a></li>
+      <li><a href="#weekly">Change the weekly availability</a></li>
+      <li><a href="#check">Check the change, then save</a></li>
+      <li><a href="#day">Add one extra day</a></li>
+      <li><a href="#off">Add time they cannot work</a></li>
+      <li><a href="#log">The list of changes, and undo</a></li>
+      <li><a href="#limits">What it will not do</a></li>
+      <li><a href="#test">Test mode, and what to tell Andrew</a></li>
+    </ol>
+  </nav>
+
+  <section id="find">
+    <h2><span>1</span>Where to find it</h2>
+    <p>Open the Scheduling Suite and choose the <b>Update Availability</b> tile. It carries a Testing tag while we prove it out. It opens inside the Suite like the other tools.</p>
+    <figure><img src="guide/availability/01-tile.jpg" alt="The Scheduling Suite tiles, with Update Availability marked Testing"><figcaption>The tile sits next to Weekly Audit.</figcaption></figure>
+    <p>While it is in testing it only opens for a short list of people. If someone on your team gets a message saying it is in testing, ask Andrew to add them.</p>
+  </section>
+
+  <section id="caregiver">
+    <h2><span>2</span>Pick the caregiver</h2>
+    <p>Start typing a name in <b>Find a caregiver</b> and choose them from the list. The market shows on the right so you can tell two people with similar names apart.</p>
+    <figure><img src="guide/availability/02-search.jpg" alt="Typing a name shows matching caregivers"><figcaption>The top right of the page always says whether saves are real or a test.</figcaption></figure>
+  </section>
+
+  <section id="now">
+    <h2><span>3</span>Read what Viv holds now</h2>
+    <p>The first card is read straight from Viv when you open the caregiver, so it is always current. Green is when they are available. Grey lines starting with "Not" are hours they are marked unavailable every week. A day with neither is blank in Viv, which we treat as "might take it, ask first".</p>
+    <figure><img src="guide/availability/03-in-viv.jpg" alt="A week view of the caregiver's availability in Viv"><figcaption>Desired hours and the availability note are on the right.</figcaption></figure>
+  </section>
+
+  <section id="weekly">
+    <h2><span>4</span>Change the weekly availability</h2>
+    <p>The form is already filled in with their current weekly hours. Change it to what the caregiver told you.</p>
+    <ol class="steps">
+      <li><b>Tick the days and give the hours.</b> Each row is one set of hours. Someone who works long days Monday to Wednesday and a shorter Friday needs two rows.</li>
+      <li><b>For overnights, use one row.</b> Tick the day the visit starts and enter 7:00 PM to 8:00 AM. The page splits it at midnight for you, which is the part that takes so long by hand. The two buttons above the rows fill in the usual long-hour-day and overnight times.</li>
+      <li><b>Choose what happens to the hours they are not available.</b> Leave the first choice on unless you mean to reset it. It keeps what is in Viv and only clears the hours that would overlap the new availability.</li>
+      <li><b>Update desired hours and employment preference</b> if they changed. They are saved in the same step.</li>
+      <li><b>Leave the availability note alone</b> and it is rewritten to match the new hours, in the usual "Long Hour Days= M, T, W" style. You can edit it before you save.</li>
+    </ol>
+    <figure><img src="guide/availability/04-weekly-form.jpg" alt="The weekly availability form with days ticked and hours entered"><figcaption>Here Wednesday was added to the long days and a 9 to 5 Friday was added on the second row.</figcaption></figure>
+    <div class="tip">To take a day away, untick it. To remove a whole set of hours, use <b>Clear row</b>.</div>
+  </section>
+
+  <section id="check">
+    <h2><span>5</span>Check the change, then save</h2>
+    <p>Press <b>Check the change</b>. Nothing is saved yet. The page lists in plain words what will change and shows the week as it will look afterward. Read it, fix the note if it is not right, then press the orange button.</p>
+    <figure><img src="guide/availability/05-check.jpg" alt="The list of what will change and the week after saving"><figcaption>If something cannot be saved, this is where it tells you why and nothing is written.</figcaption></figure>
+    <p>After you save, a message at the top of the page says what happened. The page then reads Viv again, so what you see is what Viv holds.</p>
+    <figure><img src="guide/availability/06-result.jpg" alt="The message shown after a test save"><figcaption>In test mode the message starts with "Test only". When saves are real it turns green and starts with "Saved".</figcaption></figure>
+    <div class="tip">If someone else changes the caregiver in Viv between your check and your save, the page refuses the save and asks you to look again. That is on purpose, so two people cannot overwrite each other.</div>
+  </section>
+
+  <section id="day">
+    <h2><span>6</span>Add one extra day</h2>
+    <p>Use this when a caregiver can work a single date outside their weekly hours. Pick the date and the hours and press <b>Add</b>.</p>
+    <ul>
+      <li>If they are marked unavailable on that day of the week, the page opens just that date for you. You do not need to end and restart their unavailability by hand.</li>
+      <li>An overnight works the same way as above: start in the evening, end in the morning.</li>
+      <li>Upcoming one-day blocks are listed underneath, including the ones added by Extra Days and Holiday Coverage. <b>Remove</b> takes one out of Viv and closes the date again.</li>
+    </ul>
+    <figure><img src="guide/availability/07-day-and-timeoff.jpg" alt="The Add one extra day card and the Add time they cannot work card"><figcaption>The extra day is on the left, time they cannot work is on the right.</figcaption></figure>
+  </section>
+
+  <section id="off">
+    <h2><span>7</span>Add time they cannot work</h2>
+    <p>This is temporary unavailability in Viv. Use it for a vacation, a sick day, or a caregiver who said no to a day you are all calling for, so they show as a no on every list.</p>
+    <ul>
+      <li>Pick the first day. Leave the second date empty for a single day, or fill it in for a stretch.</li>
+      <li>Leave the times empty for whole days, or give a start and end time for part of a day.</li>
+      <li>Choose the type and add a short reason. Your name is added to the reason so anyone looking in Viv can see who entered it.</li>
+      <li>It is approved as soon as it is added. <b>Cancel it</b> in the list underneath takes it back out.</li>
+    </ul>
+    <div class="tip"><b>Booked visits are never changed from here.</b> If the caregiver is already on a visit in that time, they stay on it and the message tells you how many visits that is, so you can cover them in Viv.</div>
+  </section>
+
+  <section id="log">
+    <h2><span>8</span>The list of changes, and undo</h2>
+    <p>Everything done on this page is listed at the bottom with who did it and when. The tag on the right says whether it is in Viv, was a test only, or was not saved.</p>
+    <figure><img src="guide/availability/08-changes.jpg" alt="The list of changes made for one caregiver"><figcaption>The same list for everyone's changes is at the very bottom of the page.</figcaption></figure>
+    <p><b>Undo the last weekly change</b> appears above the list after a real weekly save. It puts the weekly hours back exactly as they were. It only works while nothing else has changed that caregiver's availability since, so use it right away if you need it.</p>
+  </section>
+
+  <section id="limits">
+    <h2><span>9</span>What it will not do</h2>
+    <ul>
+      <li><b>Every-other-week hours.</b> If a caregiver has hours that repeat every other week, the page shows them and leaves them exactly as they are. Change those in Viv.</li>
+      <li><b>A future start date.</b> A weekly change takes effect now. There is no "starting on" date yet.</li>
+      <li><b>Taking someone off a visit.</b> That stays a decision made in Viv, looking at the client.</li>
+      <li><b>New hires.</b> Loading a new caregiver's availability on day one is a separate piece of work that is not built yet.</li>
+    </ul>
+  </section>
+
+  <section id="test">
+    <h2><span>10</span>Test mode, and what to tell Andrew</h2>
+    <p>While the top of the page says <b>Test mode: nothing is written to Viv</b>, every save is a rehearsal. It reads the real caregiver, works out the real change and shows it to you, and stops there. Try it on a few caregivers you know well and see whether the change it describes is what you would have entered by hand.</p>
+    <p>Things worth telling Andrew:</p>
+    <ul>
+      <li>The week it shows for a caregiver does not match what you see in Viv.</li>
+      <li>The list of what will change is wrong, or is missing something you would have done.</li>
+      <li>The availability note it writes is not how you would write it.</li>
+      <li>A message you did not understand.</li>
+      <li>Anything you still have to go into Viv for after using the page.</li>
+    </ul>
+    <p>When saves are turned on, the tag at the top changes to <b>Saves go to Viv</b> and the orange button reads "Save to Viv". Nothing else about the page changes.</p>
+  </section>
+
+  <div class="foot">Last updated December 11, 2026. This guide is updated whenever the page changes.</div>
+</div>
+</body>
+</html>
