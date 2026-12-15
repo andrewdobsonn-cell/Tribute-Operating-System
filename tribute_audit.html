@@ -2056,6 +2056,14 @@ function awShift(o){
   if(o.actualEndShift) bits.push('end '+m(o.actualEndShift)+(o.actualEndShift>0?' later':' earlier'));
   return bits.length?' ('+bits.join(', ')+')':'';
 }
+function awWhy(v){
+  const bits=[];
+  if(v.reasonIn) bits.push('<span class="aw-muted">In:</span> '+esc(v.reasonIn));
+  if(v.reasonOut) bits.push('<span class="aw-muted">Out:</span> '+esc(v.reasonOut));
+  const cs=(v.officeComments||[]).concat((v.outcome&&v.outcome.officeComments)||[]), seen={};
+  for(const c of cs){ const k=c.by+'|'+c.text; if(seen[k]) continue; seen[k]=1; bits.push('<span class="aw-muted">'+esc(c.by||'Office')+':</span> '+esc(c.text)); }
+  return bits.join('<br>')||'<span class="aw-muted">—</span>';
+}
 function awPropShift(p){
   if(!p) return '';
   const bits=[], m=v=>Math.abs(Math.round(v))+' min';
@@ -2094,7 +2102,8 @@ async function loadAuditWatch(){
 function renderAuditWatch(d){
   const visits=d.visits||[], runs=d.lastRuns||[], last=runs[runs.length-1]||null;
   document.getElementById('aw-when').textContent=last?('Last snapshot '+awWhen(last.at)):'No snapshot yet';
-  const done=visits.filter(v=>v.outcome&&v.outcome.state==='approved');
+  const awResolved=o=>o&&(o.state==='approved'||o.state==='cleared');
+  const done=visits.filter(v=>awResolved(v.outcome));
   const scored=done.filter(v=>v.outcome.scored);
   const auto=visits.filter(v=>v.lane==='auto'), autoScored=scored.filter(v=>v.lane==='auto');
   const autoSame=autoScored.filter(v=>v.outcome.match).length;
@@ -2109,7 +2118,7 @@ function renderAuditWatch(d){
 
   h+='<div class="aw-tiles">';
   h+='<div class="aw-tile"><div class="n">'+visits.length+'</div><div class="l">visits written down while waiting for approval</div></div>';
-  h+='<div class="aw-tile"><div class="n">'+done.length+'</div><div class="l">of those since approved by the office</div></div>';
+  h+='<div class="aw-tile"><div class="n">'+done.length+'</div><div class="l">of those since approved by the office, or fixed so no approval was needed</div></div>';
   h+='<div class="aw-tile"><div class="n">'+(autoScored.length?awPct(autoSame,autoScored.length):'—')+'</div><div class="l">'
     +(autoScored.length?('of the '+autoScored.length+' visits the rules would have approved on their own, the office approved '+autoSame+' with no change'):'no outcome yet on the visits the rules would approve on their own ('+auto.length+' written down)')+'</div></div>';
   h+='<div class="aw-tile"><div class="n">'+(other.length?awPct(otherSame,other.length):'—')+'</div><div class="l">'
@@ -2124,7 +2133,7 @@ function renderAuditWatch(d){
     const g=groups[k]||(groups[k]={lane:v.lane==='auto'?'auto':'person',situation:v.situation,action:a,n:0,approved:0,scored:0,same:0,other:{}});
     g.n++;
     const o=v.outcome;
-    if(o&&o.state==='approved'){ g.approved++; if(o.scored){ g.scored++; if(o.match) g.same++; else g.other[o.actual]=(g.other[o.actual]||0)+1; } }
+    if(awResolved(o)){ g.approved++; if(o.scored){ g.scored++; if(o.match) g.same++; else g.other[o.actual]=(g.other[o.actual]||0)+1; } }
   }
   const rows=Object.values(groups).sort((a,b)=>b.n-a.n);
   h+='<div class="aw-h2">By situation</div>';
@@ -2132,7 +2141,7 @@ function renderAuditWatch(d){
   h+='<div class="aw-card">';
   if(!rows.length) h+='<div class="aw-empty">Nothing written down yet. The first snapshot runs at ten past the hour.</div>';
   else{
-    h+='<table class="aw-t"><thead><tr><th>Situation</th><th>The rules would</th><th>Handled</th><th class="num">Visits</th><th class="num">Approved so far</th><th>Office did the same</th><th>When it differed, the office</th></tr></thead><tbody>';
+    h+='<table class="aw-t"><thead><tr><th>Situation</th><th>The rules would</th><th>Handled</th><th class="num">Visits</th><th class="num">Resolved so far</th><th>Office did the same</th><th>When it differed, the office</th></tr></thead><tbody>';
     for(const g of rows){
       const oth=Object.entries(g.other).sort((a,b)=>b[1]-a[1]).map(x=>esc(awAct(x[0]).toLowerCase())+' ('+x[1]+')').join('; ');
       h+='<tr><td>'+esc(awCap(g.situation))+'</td><td>'+esc(awAct(g.action))+'</td><td>'+(g.lane==='auto'?'On its own':'Left for a person')+'</td>'
@@ -2149,12 +2158,12 @@ function renderAuditWatch(d){
   h+='<div class="aw-card">';
   if(!miss.length) h+='<div class="aw-empty">'+(scored.length?'None so far. Every scored visit was handled the way the rules suggested.':'No visit has an outcome yet. This fills in as the office works the queue.')+'</div>';
   else{
-    h+='<table class="aw-t"><thead><tr><th>Visit</th><th>Caregiver</th><th>Client</th><th>Flags in Viv</th><th>Handled</th><th>The rules would</th><th>The office</th><th>Approved by</th></tr></thead><tbody>';
+    h+='<table class="aw-t"><thead><tr><th>Visit</th><th>Caregiver</th><th>Client</th><th>Flags in Viv</th><th>Handled</th><th>The rules would</th><th>The office</th><th>Caregiver's reason and office comments</th><th>Approved by</th></tr></thead><tbody>';
     for(const v of miss.slice(0,300)){
       h+='<tr><td>'+esc(awDay(v.day))+'<br><span class="aw-muted">'+esc(v.market||'')+'</span></td><td>'+esc(v.caregiver||'')+'</td><td>'+esc(v.client||'')+'</td>'
         +'<td>'+esc(awFlags(v.flags))+'</td><td>'+(v.lane==='auto'?'<span class="aw-pill bad">On its own</span>':'Left for a person')+'</td>'
         +'<td>'+esc(awAct(v.proposal&&v.proposal.action))+esc(awPropShift(v.proposal))+'</td>'
-        +'<td>'+esc(awAct(v.outcome.actual))+esc(awShift(v.outcome))+'</td><td>'+esc(v.outcome.approver||'')+'</td></tr>';
+        +'<td>'+esc(awAct(v.outcome.actual))+esc(awShift(v.outcome))+'</td><td>'+awWhy(v)+'</td><td>'+esc(v.outcome.approver||(v.outcome.state==='cleared'?'Fixed, no approval needed':''))+'</td></tr>';
     }
     h+='</tbody></table>';
     if(miss.length>300) h+='<div class="aw-empty">Showing the 300 most recent of '+miss.length+'.</div>';
@@ -2178,7 +2187,7 @@ function renderAuditWatch(d){
   h+='</div>';
 
   h+='<div class="aw-note">A snapshot is taken at ten past every hour. Viv removes a visit\'s flags the moment it is approved, so a visit that is flagged and approved between two snapshots is never written down and is missing from these counts. '
-    +'"No change" means the billed and paid times equal the original scheduled time. A split is counted when the visit was shortened and a cancelled visit for the same Caregiver follows it.</div>';
+    +'"No change" means the billed and paid times equal the original scheduled time. A split is counted when the visit was shortened and a cancelled visit for the same Caregiver follows it. A visit also counts as resolved when its time was fixed and Viv stopped asking for an approval.</div>';
   document.getElementById('aw-body').innerHTML=h;
 }
 </script>
