@@ -140,7 +140,6 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
   <div class="vtab" onclick="setView('types',this)">Caregiver Types</div>
   <div class="vtab" onclick="setView('heatmap',this)">Heatmap</div>
   <div class="vtab" onclick="setView('mce',this)">By MCE</div>
-  <div class="vtab" onclick="setView('newhires',this)">First 90 Days</div>
   <div class="vtab" onclick="setView('tributesecure',this)">Tribute Secure</div>
   <div class="vtab" onclick="setView('barriers',this)">Performance Barriers</div>
   <div class="vtab" onclick="setView('dhtrend',this)">DH Over Time</div>
@@ -163,6 +162,10 @@ async function _authFetch(url, opts) {
 }
 
 var data=null,curNav='company',curView='overview',curStart=null,curEnd=null;
+// First 90 Days moved into Rise's First 90 Days tab (Tory 12/8): Rise embeds this page
+// with ?only=newhires, which shows just that view with no view tabs.
+var ONLY_F90=/[?&]only=newhires(&|$)/.test(location.search);
+if(ONLY_F90){curView='newhires';var _vt=document.querySelector('.view-tabs');if(_vt)_vt.style.display='none';}
 var tsAdminMap={},tsAdminKey=null,tsAdminFetching=null;  // authoritative TS owed (proxy ts_admin), cgid -> row
 var globalMCE='';
 // On-leave caregivers (cas_on_leave endpoint). Excluded from utilization/gap/unhappy
