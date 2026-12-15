@@ -2104,7 +2104,9 @@ function renderAuditWatch(d){
   document.getElementById('aw-when').textContent=last?('Last snapshot '+awWhen(last.at)):'No snapshot yet';
   const awResolved=o=>o&&(o.state==='approved'||o.state==='cleared');
   const done=visits.filter(v=>awResolved(v.outcome));
-  const scored=done.filter(v=>v.outcome.scored);
+  // The agent's own approvals say nothing about whether the rules match the office, so they are not scored.
+  const scored=done.filter(v=>v.outcome.scored&&!v.outcome.byAgent);
+  const aa=d.autoApprove||{on:false}, byAgent=visits.filter(v=>v.autoApproved).sort((a,b)=>String(b.autoApproved.at).localeCompare(String(a.autoApproved.at)));
   const auto=visits.filter(v=>v.lane==='auto'), autoScored=scored.filter(v=>v.lane==='auto');
   const autoSame=autoScored.filter(v=>v.outcome.match).length;
   const other=scored.filter(v=>v.lane!=='auto'&&v.proposal&&v.proposal.action!=='no_proposal');
@@ -2114,7 +2116,7 @@ function renderAuditWatch(d){
   h+='<div class="aw-h1">Viv Audit Watch</div>';
   h+='<div class="aw-lead"><b>What this is testing:</b> could a fixed set of rules approve visits in Viv\'s Visit Audit the way the office does? '
     +'Once an hour, every visit waiting for approval is written down here with what the rules would do. When the office approves the visit, the two are compared. '
-    +'<b>Nothing is approved or changed by this.</b> It only watches.'+(d.since?' Watching since '+esc(awWhen(d.since))+'.':'')+'</div>';
+    +(aa.on?'<b>Approving on its own is on</b> for the safest visits only, up to '+aa.capPerDay+' a day. No visit time is ever changed by this.':'<b>Nothing is approved or changed by this.</b> It only watches.')+(d.since?' Watching since '+esc(awWhen(d.since))+'.':'')+'</div>';
 
   h+='<div class="aw-tiles">';
   h+='<div class="aw-tile"><div class="n">'+visits.length+'</div><div class="l">visits written down while waiting for approval</div></div>';
@@ -2125,6 +2127,27 @@ function renderAuditWatch(d){
     +(other.length?('of the '+other.length+' visits left for a person, the office did what the rules suggested on '+otherSame):'no outcome yet on the visits left for a person')+'</div></div>';
   h+='</div>';
 
+  // Approving on its own: the switch, and every visit the agent has approved
+  h+='<div class="aw-h2">Approving on its own <span class="aw-pill '+(aa.on?'good':'none')+'" style="margin-left:6px">'+(aa.on?'On':'Off')+'</span></div>';
+  h+='<div class="aw-sub">'+(aa.on
+      ?('The agent has approved '+(aa.approvedToday||0)+' of its '+aa.capPerDay+' a day today and '+(aa.approved||0)+' in all. '+(aa.changedAfter?aa.changedAfter+' of those were reopened or had time changed afterward.':'None of those have been reopened or changed afterward.'))
+      :('The agent is not approving anything. At the last snapshot, '+((last&&last.wouldApprove)||0)+' waiting visit'+(((last&&last.wouldApprove)||0)===1?'':'s')+' met every condition below.'))
+    +' A visit qualifies only when it is in the safest group, is a first approval, has no typed-in clock time, no overlap with another hourly visit and no office comment, ended at least 2 hours ago, and has already sat in the queue for an hour.</div>';
+  h+='<div class="aw-card">';
+  if(!byAgent.length) h+='<div class="aw-empty">No visit has been approved by the agent.</div>';
+  else{
+    h+='<table class="aw-t"><thead><tr><th>Visit</th><th>Caregiver</th><th>Client</th><th>Flags in Viv</th><th>Agent</th><th>When</th><th>Since then</th></tr></thead><tbody>';
+    for(const v of byAgent.slice(0,300)){
+      const a=v.autoApproved;
+      const what=a.ok?'<span class="aw-pill good">Approved</span>':(a.skipped?'<span class="aw-pill none">Left for a person</span><br><span class="aw-muted">'+esc(a.skipped)+'</span>':'<span class="aw-pill bad">Viv refused</span>'+(a.status?'<br><span class="aw-muted">answer '+esc(String(a.status))+'</span>':''));
+      const since=!a.ok?'<span class="aw-muted">—</span>':(a.changedAfter?'<span class="aw-pill bad">Changed</span><br>'+esc(a.changedAfter.what):'No change');
+      h+='<tr><td>'+esc(awDay(v.day))+'<br><span class="aw-muted">'+esc(v.market||'')+'</span></td><td>'+esc(v.caregiver||'')+'</td><td>'+esc(v.client||'')+'</td><td>'+esc(awFlags(v.flags))+'</td><td>'+what+'</td><td>'+esc(awWhen(a.at))+'</td><td>'+since+'</td></tr>';
+    }
+    h+='</tbody></table>';
+    if(byAgent.length>300) h+='<div class="aw-empty">Showing the 300 most recent of '+byAgent.length+'.</div>';
+  }
+  h+='</div>';
+
   // By situation
   const groups={};
   for(const v of visits){
@@ -2133,7 +2156,7 @@ function renderAuditWatch(d){
     const g=groups[k]||(groups[k]={lane:v.lane==='auto'?'auto':'person',situation:v.situation,action:a,n:0,approved:0,scored:0,same:0,other:{}});
     g.n++;
     const o=v.outcome;
-    if(awResolved(o)){ g.approved++; if(o.scored){ g.scored++; if(o.match) g.same++; else g.other[o.actual]=(g.other[o.actual]||0)+1; } }
+    if(awResolved(o)){ g.approved++; if(o.scored&&!o.byAgent){ g.scored++; if(o.match) g.same++; else g.other[o.actual]=(g.other[o.actual]||0)+1; } }
   }
   const rows=Object.values(groups).sort((a,b)=>b.n-a.n);
   h+='<div class="aw-h2">By situation</div>';
@@ -2158,7 +2181,7 @@ function renderAuditWatch(d){
   h+='<div class="aw-card">';
   if(!miss.length) h+='<div class="aw-empty">'+(scored.length?'None so far. Every scored visit was handled the way the rules suggested.':'No visit has an outcome yet. This fills in as the office works the queue.')+'</div>';
   else{
-    h+='<table class="aw-t"><thead><tr><th>Visit</th><th>Caregiver</th><th>Client</th><th>Flags in Viv</th><th>Handled</th><th>The rules would</th><th>The office</th><th>Caregiver's reason and office comments</th><th>Approved by</th></tr></thead><tbody>';
+    h+='<table class="aw-t"><thead><tr><th>Visit</th><th>Caregiver</th><th>Client</th><th>Flags in Viv</th><th>Handled</th><th>The rules would</th><th>The office</th><th>Caregiver\'s reason and office comments</th><th>Approved by</th></tr></thead><tbody>';
     for(const v of miss.slice(0,300)){
       h+='<tr><td>'+esc(awDay(v.day))+'<br><span class="aw-muted">'+esc(v.market||'')+'</span></td><td>'+esc(v.caregiver||'')+'</td><td>'+esc(v.client||'')+'</td>'
         +'<td>'+esc(awFlags(v.flags))+'</td><td>'+(v.lane==='auto'?'<span class="aw-pill bad">On its own</span>':'Left for a person')+'</td>'
