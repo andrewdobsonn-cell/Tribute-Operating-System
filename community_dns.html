@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script>
+<script src="./entra-auth.js?v=2026-07-07c"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Community Do Not Send — Tribute OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--orange:#FF5A1F;--orange-dark:#E25309;--orange-50:#FEF6F1;--charcoal:#1C1A17;--gray-text:#8C857B;--gray-light:#B7B0A6;--gray-100:#F6F3EE;--gray-200:#EAE6DF;--gray-300:#E0DACE;--white:#FFFFFF;--cream:#FAF8F4;--green-soft:#E2F2EC;--green-fg:#0F6E56;--red:#C8362B;--red-light:#fee2e2;--amber:#92580B;--amber-light:#F8EEDB;--shadow-sm:0 1px 2px rgba(28,26,23,0.04);--shadow-md:0 6px 24px -8px rgba(28,26,23,0.10),0 2px 6px -2px rgba(28,26,23,0.04);--r:12px;--rl:18px}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--cream);color:var(--charcoal);min-height:100vh;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.topbar{background:rgba(250,248,244,0.85);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--gray-200);padding:0 48px;display:flex;align-items:center;justify-content:space-between;height:64px;position:sticky;top:0;z-index:50}
+.topbar-tribute{font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--charcoal);text-decoration:none}
+.topbar-sub{font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray-light);margin-left:8px}
+.pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.pill-test{background:var(--amber-light);color:var(--amber)}
+.pill-live{background:var(--green-soft);color:var(--green-fg)}
+.pill-off{background:var(--gray-100);color:var(--gray-text);border:1px solid var(--gray-200)}
+.pill-bad{background:var(--red-light);color:var(--red)}
+.hero{background:var(--white);padding:32px 48px 26px;border-bottom:1px solid var(--gray-200);position:relative}
+.hero::before{content:'';position:absolute;top:0;left:0;width:4px;height:100%;background:var(--orange)}
+.hero-eyebrow{font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--orange);margin-bottom:8px;padding-left:20px}
+.hero-title{font-family:'Space Grotesk',Georgia,serif;font-size:32px;line-height:1.1;letter-spacing:-.025em;margin-bottom:8px;padding-left:20px}
+.hero-sub{font-size:14px;color:var(--gray-text);max-width:780px;padding-left:20px}
+.wrap{padding:24px 48px 80px;max-width:1080px}
+.card{background:var(--white);border:1px solid var(--gray-200);border-radius:var(--rl);margin-bottom:18px;box-shadow:var(--shadow-sm);padding:20px 22px}
+.card h2{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:600;letter-spacing:-.01em}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gray-text);margin-bottom:6px}
+.muted{color:var(--gray-text)}
+.small{font-size:12px}
+.help{font-size:13px;color:var(--gray-text);margin:2px 0 12px}
+input[type=text],select{font-family:inherit;font-size:13px;padding:9px 12px;border:1px solid var(--gray-300);border-radius:10px;background:var(--white);color:var(--charcoal);width:100%}
+input:focus,select:focus{outline:none;border-color:var(--orange)}
+.btn{font-family:inherit;font-size:13px;font-weight:600;padding:9px 18px;border-radius:10px;border:1px solid var(--charcoal);background:var(--charcoal);color:#fff;cursor:pointer;white-space:nowrap}
+.btn:hover{opacity:.9}
+.btn-go{background:var(--orange);border-color:var(--orange)}
+.btn-go:hover{background:var(--orange-dark);opacity:1}
+.btn-plain{background:var(--white);color:var(--charcoal);border-color:var(--gray-300)}
+.btn-sm{font-size:12px;padding:6px 12px;border-radius:8px}
+.btn[disabled]{opacity:.5;cursor:default}
+.link{white-space:nowrap;background:none;border:none;font-family:inherit;font-size:12px;color:var(--gray-text);cursor:pointer;text-decoration:underline}
+.link:hover{color:var(--red)}
+.ac{position:relative}
+.ac-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;background:var(--white);border:1px solid var(--gray-300);border-radius:12px;box-shadow:var(--shadow-md);overflow:hidden;max-height:300px;overflow-y:auto}
+.ac-item{padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--gray-100);display:flex;justify-content:space-between;gap:12px}
+.ac-item:hover,.ac-item.sel{background:var(--orange-50)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.stat{background:var(--white);border:1px solid var(--gray-200);border-radius:var(--r);padding:14px 16px}
+.stat b{display:block;font-family:'Space Grotesk',sans-serif;font-size:26px;line-height:1.1}
+.stat span{font-size:12px;color:var(--gray-text)}
+.grid3{display:grid;grid-template-columns:1.2fr 1.2fr 1.4fr auto;gap:10px;align-items:end}
+.grid3 label{display:block;font-size:11px;font-weight:600;color:var(--gray-text);margin-bottom:4px}
+@media(max-width:820px){.stats{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr}.topbar,.hero,.wrap{padding-left:20px;padding-right:20px}}
+.banner{border-radius:var(--r);padding:13px 16px;margin-bottom:16px;font-size:13.5px}
+.banner b{display:block}
+.b-ok{background:var(--green-soft);color:var(--green-fg)}
+.b-bad{background:var(--red-light);color:var(--red)}
+.b-warn{background:var(--amber-light);color:var(--amber)}
+.b-info{background:var(--white);border:1px solid var(--gray-300)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gray-text);padding:0 10px 6px 0}
+table.t td{padding:9px 10px 9px 0;border-top:1px solid var(--gray-200);vertical-align:top}
+.comm-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.cg{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--gray-200);padding:10px 0}
+.cg:first-of-type{margin-top:10px}
+.loading{padding:40px;text-align:center;color:var(--gray-text)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div><a href="index_live.html" class="topbar-tribute">Tribute</a><span class="topbar-sub">Operating System</span></div>
+  <div style="display:flex;gap:8px;align-items:center"><span class="pill pill-test">Testing</span><span id="modePill"></span></div>
+</div>
+
+<div class="hero">
+  <div class="hero-eyebrow">Scheduling</div>
+  <h1 class="hero-title">Community Do Not Send</h1>
+  <p class="hero-sub">Some caregivers cannot go to a community at all. List them here once, and every client who lives at that community gets them on their Do Not Send list in Viv, including clients who start later. This page is in testing, so tell Andrew about anything that looks off.</p>
+</div>
+
+<div class="wrap">
+  <div id="banner"></div>
+  <div id="stats"></div>
+  <div id="look"></div>
+  <div id="missing"></div>
+
+  <div class="card">
+    <div class="eyebrow">Add a caregiver to a community's list</div>
+    <p class="help">Pick the community and the caregiver. The caregiver is then added to Do Not Send for each client there.</p>
+    <div class="grid3">
+      <div><label for="comm">Community</label><select id="comm"><option value="">Loading communities...</option></select></div>
+      <div class="ac"><label for="q">Caregiver</label>
+        <input type="text" id="q" placeholder="Start typing a name" autocomplete="off" oninput="onSearch()" onkeydown="onSearchKey(event)" onblur="setTimeout(hideSugg,180)">
+        <div class="ac-list" id="sugg" hidden></div></div>
+      <div><label for="reason">Why (optional)</label><input type="text" id="reason" maxlength="200" placeholder="For example: asked not to return by the community"></div>
+      <div><button class="btn btn-go" id="addBtn" onclick="addEntry()">Add</button></div>
+    </div>
+    <div class="small muted" id="addNote" style="margin-top:8px"></div>
+  </div>
+
+  <div id="communities"><div class="loading">Loading the list. The first load after a change reads Viv, which takes about a minute.</div></div>
+  <div class="small muted" id="asof"></div>
+</div>
+
+<script>
+var API_BASE = 'https://tribute-api-prod-bkc4hfcwf3f2f6bf.centralus-01.azurewebsites.net/api/';
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { var _q = new URLSearchParams(location.search).get('api'); if (_q) API_BASE = _q; }
+var EP = API_BASE + 'vivProxy?endpoint=community_dns';
+var state = { audit: null, roster: [], matches: [], sel: -1, picked: null, busy: false };
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(id){ return document.getElementById(id); }
+function plural(n, one, many){ return n + ' ' + (n === 1 ? one : many); }
+
+async function authFetch(url, opts) {
+  opts = Object.assign({}, opts || {});
+  var t = (window.tributeKsfGate && window.tributeKsfGate.getToken) ? await window.tributeKsfGate.getToken() : null;
+  if (t) opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + t });
+  return fetch(url, opts);
+}
+async function api(query, body) {
+  var opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+  var r = await authFetch(EP + (query || ''), opts);
+  var data = {};
+  try { data = await r.json(); } catch (e) { data = {}; }
+  if (!r.ok) {
+    var msg = data.error || ('The server answered ' + r.status + '.');
+    if (r.status === 401) msg = 'Your sign-in has lapsed. Reload the page to sign in again.';
+    throw new Error(msg);
+  }
+  return data;
+}
+function setBanner(kind, title, text) {
+  $('banner').innerHTML = kind ? '<div class="banner ' + kind + '"><b>' + esc(title) + '</b>' + esc(text || '') + '</div>' : '';
+}
+function when(iso) {
+  var d = new Date(iso);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(' ', '');
+}
+function busy(on, text) {
+  state.busy = on;
+  Array.prototype.forEach.call(document.querySelectorAll('button'), function(b){ b.disabled = on; });
+  if (on) setBanner('b-info', text || 'Working...', ' Reading Viv takes about a minute. Keep this page open.');
+}
+
+// ── the comparison ───────────────────────────────────────────────────────────
+function render() {
+  var a = state.audit;
+  if (!a) return;
+  $('modePill').innerHTML = a.writeOn
+    ? '<span class="pill pill-live">' + (a.autoOn ? 'Added to Viv automatically' : 'Adds go to Viv') + '</span>'
+    : '<span class="pill pill-off">Test mode: nothing is written to Viv</span>';
+  var c = a.counts || {};
+  var gaps = (c.missing || 0) + (c.notes_only || 0);
+  $('stats').innerHTML = '<div class="stats">'
+    + '<div class="stat"><b>' + (a.listed || 0) + '</b><span>caregivers listed</span></div>'
+    + '<div class="stat"><b>' + (a.clientsChecked || 0) + '</b><span>clients at those communities</span></div>'
+    + '<div class="stat"><b>' + (c.on_list || 0) + ' of ' + (a.expected || 0) + '</b><span>on Do Not Send in Viv</span></div>'
+    + '<div class="stat"><b>' + gaps + '</b><span>still to add</span></div></div>';
+
+  var look = (a.rows || []).filter(function(r){ return r.state === 'booked' || r.state === 'unread'; });
+  $('look').innerHTML = look.length ? '<div class="card" style="border-color:var(--red)"><div class="eyebrow" style="color:var(--red)">Needs someone to look</div>'
+    + '<table class="t">' + look.map(function(r){
+      return '<tr><td><b>' + esc(r.caregiver) + '</b> for ' + esc(r.clientName) + '<div class="small muted">' + esc(r.community) + '</div></td><td>'
+        + (r.state === 'booked'
+          ? 'Has a visit booked with this client on ' + esc(String(r.nextVisit || '').slice(0, 10)) + '. Not added to Do Not Send, because that would not take the visit away. Reassign the visit in Viv first.'
+          : 'This client\'s Care Team could not be read from Viv, so it was not checked. Press Check Viv again.')
+        + '</td></tr>'; }).join('') + '</table></div>' : '';
+
+  var plan = a.plan || [];
+  $('missing').innerHTML = plan.length ? '<div class="card"><div class="comm-head"><div><div class="eyebrow">Not on Do Not Send in Viv yet</div>'
+    + '<h2>' + plural(plan.length, 'entry', 'entries') + ' to add</h2></div>'
+    + '<button class="btn btn-go" onclick="applyAll()">' + (a.writeOn ? 'Add all to Viv' : 'Rehearse adding all') + '</button></div>'
+    + '<p class="help">Until these are added, Viv will still let the caregiver be booked with the client.</p>'
+    + '<table class="t"><tr><th>Caregiver</th><th>Client</th><th>Community</th><th></th></tr>' + plan.map(function(p, i){
+      return '<tr><td>' + esc(p.caregiver) + '</td><td>' + esc(p.clientName) + '</td><td>' + esc(p.community) + '</td>'
+        + '<td style="text-align:right"><button class="btn btn-plain btn-sm" onclick="applyOne(' + i + ')">Add</button></td></tr>'; }).join('')
+    + '</table></div>' : (a.expected ? '<div class="banner b-ok"><b>Everything is in Viv.</b>Every listed caregiver is on Do Not Send for every client at their community.</div>' : '');
+
+  // one card per community
+  var byComm = {};
+  (a.rows || []).forEach(function(r){
+    var k = r.community; (byComm[k] = byComm[k] || {});
+    var g = (byComm[k][r.cgid] = byComm[k][r.cgid] || { cgid: r.cgid, name: r.caregiver, total: 0, on: 0 });
+    g.total++; if (r.state === 'on_list') g.on++;
+  });
+  var entries = state.entries || [];
+  var comms = {};
+  entries.forEach(function(e){ (comms[e.community] = comms[e.community] || []).push(e); });
+  var names = Object.keys(comms).sort();
+  $('communities').innerHTML = names.length ? names.map(function(n){
+    var meta = (a.communities || []).filter(function(x){ return x.community === n; })[0];
+    return '<div class="card"><div class="comm-head"><h2>' + esc(n) + '</h2><span class="small muted">'
+      + (meta ? plural(meta.clients, 'client', 'clients') + ' there now' : 'No clients there right now') + '</span></div>'
+      + comms[n].sort(function(x, y){ return x.caregiver.localeCompare(y.caregiver); }).map(function(e){
+        var g = (byComm[n] || {})[e.cgid];
+        var st = !g ? '<span class="pill pill-off">No clients to add to</span>'
+          : (g.on === g.total ? '<span class="pill pill-live">On all ' + g.total + ' in Viv</span>'
+            : '<span class="pill pill-test">On ' + g.on + ' of ' + g.total + ' in Viv</span>');
+        return '<div class="cg"><div><b>' + esc(e.caregiver || e.cgid) + '</b>'
+          + (e.reason ? '<div class="small muted">' + esc(e.reason) + '</div>' : '')
+          + '<div class="small muted">Added ' + (e.addedAt ? esc(when(e.addedAt)) : '') + (e.addedBy ? ' by ' + esc(e.addedBy.split('@')[0]) : '') + '</div></div>'
+          + '<div style="display:flex;gap:12px;align-items:center">' + st
+          + '<button class="link" onclick="removeEntry(' + entries.indexOf(e) + ')">Remove</button></div></div>';
+      }).join('') + '</div>';
+  }).join('') : '<div class="card"><p class="muted">Nobody is listed yet. Add a caregiver above.</p></div>';
+
+  $('asof').innerHTML = 'Checked against Viv ' + esc(when(a.generatedAt)) + '. <button class="link" onclick="refresh(true)">Check Viv again</button>';
+}
+
+async function refresh(fresh) {
+  try {
+    if (fresh) busy(true, 'Checking Viv...');
+    var res = await Promise.all([api(fresh ? '&fresh=1' : ''), api('&list=1')]);
+    state.audit = res[0]; state.entries = res[1].entries || [];
+    if (fresh) { busy(false); setBanner('', ''); }
+    render();
+  } catch (e) {
+    busy(false);
+    setBanner('b-bad', 'That did not load.', ' ' + e.message);
+  }
+}
+
+// ── adding to Viv ────────────────────────────────────────────────────────────
+// Ten at a time: each request reads Viv before and after, and one long
+// request is the kind that times out with half of it done.
+async function sendPlan(items) {
+  var done = 0, failed = [], rehearsal = false, last = null;
+  for (var i = 0; i < items.length; i += 10) {
+    setBanner('b-info', 'Adding to Viv... ' + done + ' of ' + items.length + ' done.', ' Keep this page open.');
+    var out = await api('', { action: 'apply', items: items.slice(i, i + 10).map(function(p){ return { clientId: p.clientId, cgid: p.cgid }; }) });
+    if (out.rehearsal) { rehearsal = true; done += (out.wouldApply || []).length; continue; }
+    (out.results || []).forEach(function(r){ if (r.ok) done++; else failed.push(r); });
+    if (out.after) last = out.after;
+  }
+  return { done: done, failed: failed, rehearsal: rehearsal, after: last };
+}
+async function applyItems(items) {
+  if (state.busy || !items.length) return;
+  busy(true, 'Adding to Viv...');
+  try {
+    var res = await sendPlan(items);
+    busy(false);
+    if (res.after) state.audit = res.after;
+    render();
+    if (res.rehearsal) setBanner('b-warn', 'Rehearsal only.', ' ' + plural(res.done, 'entry', 'entries') + ' would be added. Nothing was written to Viv because this tool is in test mode.');
+    else if (res.failed.length) setBanner('b-bad', plural(res.failed.length, 'entry', 'entries') + ' could not be added.', ' ' + res.done + ' were added. First problem: ' + (res.failed[0].caregiver || '') + ' for ' + (res.failed[0].clientName || '') + ': ' + (res.failed[0].error || res.failed[0].step));
+    else setBanner('b-ok', plural(res.done, 'entry', 'entries') + ' added to Do Not Send in Viv.', '');
+  } catch (e) {
+    busy(false);
+    setBanner('b-bad', 'That stopped part way.', ' ' + e.message + ' Press Check Viv again to see what was added.');
+  }
+}
+function applyAll(){ applyItems((state.audit && state.audit.plan) || []); }
+function applyOne(i){ var p = ((state.audit && state.audit.plan) || [])[i]; if (p) applyItems([p]); }
+
+// ── the list ─────────────────────────────────────────────────────────────────
+async function addEntry() {
+  if (state.busy) return;
+  var comm = $('comm').value, cg = state.picked;
+  if (!comm) { $('addNote').textContent = 'Pick a community first.'; return; }
+  if (!cg || cg.name !== $('q').value.trim()) { $('addNote').textContent = 'Pick a caregiver from the list that appears as you type.'; return; }
+  $('addNote').textContent = '';
+  busy(true, 'Adding ' + cg.name + ' to ' + comm + '...');
+  try {
+    await api('', { action: 'add', community: comm, cgid: cg.id, caregiver: cg.name, reason: $('reason').value.trim() });
+    $('q').value = ''; $('reason').value = ''; state.picked = null;
+    var res = await Promise.all([api('&fresh=1'), api('&list=1')]);
+    state.audit = res[0]; state.entries = res[1].entries || [];
+    busy(false); render();
+    var mine = (state.audit.plan || []).filter(function(p){ return p.cgid === cg.id && p.community === comm; });
+    var held = (state.audit.rows || []).filter(function(r){ return r.cgid === cg.id && r.community === comm && r.state === 'booked'; });
+    if (held.length) setBanner('b-warn', cg.name + ' is listed, but has visits booked there.', ' See "Needs someone to look" below.');
+    else if (mine.length) setBanner('b-info', cg.name + ' is listed for ' + comm + '.', ' ' + plural(mine.length, 'client still needs', 'clients still need') + ' the entry in Viv. Press "Add all to Viv" below.');
+    else setBanner('b-ok', cg.name + ' is listed for ' + comm + '.', ' Nothing more to add in Viv.');
+  } catch (e) { busy(false); setBanner('b-bad', 'That was not saved.', ' ' + e.message); }
+}
+async function removeEntry(i) {
+  if (state.busy) return;
+  var e = (state.entries || [])[i];
+  if (!e) return;
+  var comm = e.community, cgid = e.cgid;
+  var name = e.caregiver || 'this caregiver';
+  if (!window.confirm('Take ' + name + ' off the list for ' + comm + '?\n\nThe Do Not Send entries this tool added for them will be taken back off in Viv. Entries that were already there are left alone.')) return;
+  busy(true, 'Removing ' + name + '...');
+  try {
+    var out = await api('', { action: 'remove', community: comm, cgid: cgid });
+    var res = await Promise.all([api('&fresh=1'), api('&list=1')]);
+    state.audit = res[0]; state.entries = res[1].entries || [];
+    busy(false); render();
+    var bad = (out.undone || []).filter(function(u){ return !u.ok; }).length;
+    var okN = (out.undone || []).length - bad;
+    if (bad) setBanner('b-bad', name + ' is off the list, but ' + plural(bad, 'entry', 'entries') + ' could not be taken off in Viv.', ' Remove them on the client\'s Care Team.');
+    else if (out.leftInViv) setBanner('b-warn', name + ' is off the list.', ' ' + plural(out.leftInViv, 'entry is', 'entries are') + ' still in Viv because this tool is in test mode.');
+    else setBanner('b-ok', name + ' is off the list for ' + comm + '.', okN ? ' ' + plural(okN, 'entry', 'entries') + ' taken off Do Not Send in Viv.' : '');
+  } catch (err) { busy(false); setBanner('b-bad', 'That was not removed.', ' ' + err.message); }
+}
+
+// ── pickers ──────────────────────────────────────────────────────────────────
+function cgName(c){ return (c.name || [c.fn, c.ln].filter(Boolean).join(' ') || '').trim(); }
+async function loadPickers() {
+  try {
+    var d = await api('&communities=1');
+    $('comm').innerHTML = '<option value="">Choose a community</option>' + (d.communities || []).map(function(c){
+      return '<option value="' + esc(c.community) + '">' + esc(c.community) + ' (' + plural(c.clients, 'client', 'clients') + ')</option>'; }).join('');
+  } catch (e) { $('comm').innerHTML = '<option value="">Communities could not be loaded</option>'; }
+  try {
+    var r = await authFetch(API_BASE + 'vivProxy?endpoint=caregiver_supply');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var j = await r.json();
+    state.roster = (j.caregivers || []).filter(function(c){ return c.id && cgName(c); })
+      .map(function(c){ return { id: c.id, name: cgName(c), market: c.market || '', status: c.status || '' }; })
+      .sort(function(a, b){ return a.name.localeCompare(b.name); });
+  } catch (e) { $('addNote').textContent = 'The caregiver list could not be loaded (' + e.message + '). Reload the page to try again.'; }
+}
+function onSearch() {
+  var q = $('q').value.trim().toLowerCase(), box = $('sugg');
+  state.picked = null;
+  if (q.length < 2) { box.hidden = true; return; }
+  var words = q.split(/\s+/);
+  state.matches = state.roster.filter(function(c){ var n = c.name.toLowerCase(); return words.every(function(w){ return n.indexOf(w) >= 0; }); })
+    .sort(function(a, b){ return (a.status === 'hired' ? 0 : 1) - (b.status === 'hired' ? 0 : 1); }).slice(0, 12);
+  state.sel = -1;
+  box.innerHTML = state.matches.length ? state.matches.map(function(c, i){
+    return '<div class="ac-item" onmousedown="pick(' + i + ')"><span>' + esc(c.name) + '</span><span class="small muted">' + esc(c.market) + (c.status && c.status !== 'hired' ? ' · ' + esc(c.status) : '') + '</span></div>';
+  }).join('') : '<div class="ac-item muted">No caregiver matches that.</div>';
+  box.hidden = false;
+}
+function onSearchKey(e) {
+  if ($('sugg').hidden || !state.matches.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    state.sel = (state.sel + (e.key === 'ArrowDown' ? 1 : -1) + state.matches.length) % state.matches.length;
+    Array.prototype.forEach.call($('sugg').children, function(el, i){ el.classList.toggle('sel', i === state.sel); });
+  } else if (e.key === 'Enter') { e.preventDefault(); pick(state.sel < 0 ? 0 : state.sel); }
+}
+function hideSugg(){ $('sugg').hidden = true; }
+function pick(i) { var c = state.matches[i]; if (!c) return; state.picked = c; $('q').value = c.name; hideSugg(); }
+
+refresh(false);
+loadPickers();
+</script>
+</body>
+</html>

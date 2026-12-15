@@ -144,7 +144,12 @@
         <div class="tile-name">Update Availability <span class="tile-testing">Testing</span></div>
         <div class="tile-desc">Change a caregiver's weekly hours, add an extra day or time off, entered in Viv for you</div>
       </div>
-      <div class="dash-tile rise" style="animation-delay:.68s" onclick="loadDash('call_intelligence',this)"
+      <div class="dash-tile rise" style="animation-delay:.68s" onclick="loadDash('community_dns',this)">
+        <div class="tile-icon">&#128683;</div>
+        <div class="tile-name">Community Do Not Send <span class="tile-testing">Testing</span></div>
+        <div class="tile-desc">Caregivers who cannot go to a community, kept on every client's Do Not Send in Viv</div>
+      </div>
+      <div class="dash-tile rise" style="animation-delay:.74s" onclick="loadDash('call_intelligence',this)"
            title="Opens in a new tab — separate sign-in">
         <div class="tile-icon">&#128222;</div>
         <div class="tile-name">Call Intelligence &#8599;</div>
@@ -198,6 +203,9 @@ var DASHES = {
   // In testing (2026-12-11): writes to Viv for a short list of people while it
   // is proven. The tile carries a Testing tag until it is released to the team.
   availability_update:    { title:'Update Availability (testing)', file:'availability_update.html' },
+  // In testing (2026-12-14): one list per community, written to each client's
+  // Do Not Send in Viv, including clients who start later.
+  community_dns:          { title:'Community Do Not Send (testing)', file:'community_dns.html' },
   /* Call Intelligence cannot be embedded: it sits on its own container app behind
    * HTTP basic auth (401 + WWW-Authenticate: Basic), and Chrome will not prompt
    * for basic-auth credentials inside a cross-origin iframe -- a framed tile would
