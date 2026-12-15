@@ -297,6 +297,40 @@ async function loadPO(){
     drawPO();
   }catch(e){$('#poBody').innerHTML='<div class="err">Could not load outcomes: '+esc(e.message)+'</div>';}
 }
+// Early warning and hit rate (pulse_outcomes summary.warning / summary.hitRate, added 2026-12-15).
+// The recall number above reads each client's risk on the last day before they left, when the
+// cancellation notice is often already in the notes. These two tables use every daily snapshot.
+function drawEarly(s){
+  const W=s.warning, H=s.hitRate; if(!W||!H||!W.groups) return '';
+  const G=[['all','All clients who left'],['preventable','Left for a reason we might have prevented'],['unavoidable','Left for a reason outside our control'],['unlabelled','No risk reason recorded']];
+  const th='text-align:right;padding:6px 8px;font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap', td='text-align:right;padding:7px 8px;font-size:13px;border-top:1px solid var(--line,#e7e5e4);white-space:nowrap', tl='text-align:left;padding:7px 8px;font-size:13px;border-top:1px solid var(--line,#e7e5e4)';
+  const pct=(n,d)=>d?Math.round(100*n/d)+'%':'n/a';
+  const at=(g,k)=>{const o=g[k]||{}, tracked=g.leavers-(o.notTracked||0); return tracked?`${o.high||0} <span style="color:var(--muted2)">of ${tracked} (${pct(o.high||0,tracked)})</span>`:'n/a';};
+  const wrow=([k,l])=>{const g=W.groups[k]; if(!g||!g.leavers) return ''; const h=g.high;
+    return `<tr><td style="${tl}"><b>${l}</b></td><td style="${td}">${g.leavers}</td><td style="${td}">${at(g,'at30')}</td><td style="${td}">${at(g,'at14')}</td><td style="${td}">${at(g,'at7')}</td><td style="${td}">${h.n} <span style="color:var(--muted2)">(${pct(h.n,g.leavers)})</span></td><td style="${td}">${h.d0_1}</td><td style="${td}">${h.d2_7}</td><td style="${td}">${h.d8_14+h.d15_30+h.d31plus}</td></tr>`;};
+  const hrow=([k,l])=>{const g=H.groups[k]; if(!g||!g.flags) return '';
+    return `<tr><td style="${tl}"><b>${l}</b></td><td style="${td}">${g.flags}</td><td style="${td}">${g.judged30?`${g.left30} of ${g.judged30} <b>(${g.pct30}%)</b>`:'too new'}</td><td style="${td}">${g.judged60?`${g.left60} of ${g.judged60} <b>(${g.pct60}%)</b>`:'too new'}</td><td style="${td}">${g.cleared}</td><td style="${td}">${g.stillHigh}</td></tr>`;};
+  const HG=[['all','All high flags'],['preventable','Flagged for a reason we might prevent'],['unavoidable','Flagged for a reason outside our control'],['unlabelled','No reason recorded']];
+  const a=W.groups.all, late=a.high.n?Math.round(100*a.high.d0_1/a.high.n):null, early=a.high.d8_14+a.high.d15_30+a.high.d31plus;
+  const read=a.high.n?`Of the ${a.high.n} clients who were flagged high when they left, ${a.high.d0_1} (${late}%) were first flagged high within a day of leaving and ${early} had more than a week of warning.`:'No client who left was flagged high.';
+  const hall=H.groups.all, read2=hall.judged30?`A high flag has ended in the client leaving within 30 days ${hall.pct30}% of the time. For comparison, about ${H.base30Pct}% of all clients leave in any 30 days.`:'';
+  return `<div class="card" style="padding:16px 18px;margin-top:6px;">
+      <div class="dh">How early did the flag come?</div>
+      <div style="font-size:13px;margin:2px 0 10px;">${read} The headline number above counts a client as flagged if they were high on their last day, which is often after the cancellation notice was already written down.</div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:820px">
+        <tr><th style="${th};text-align:left"></th><th style="${th}">Clients who left</th><th style="${th}">High 30 days before</th><th style="${th}">High 14 days before</th><th style="${th}">High 7 days before</th><th style="${th}">High when they left</th><th style="${th}">Flag came 0 to 1 days before</th><th style="${th}">2 to 7 days</th><th style="${th}">More than a week</th></tr>
+        ${G.map(wrow).join('')}</table></div>
+      <div style="font-size:11px;color:var(--muted2);margin-top:8px;">"High 30 days before" only counts clients we were already tracking 30 days before they left. The warning is measured from the day the flag that was still up at the end first went up. The reason is the one Pulse recorded with the risk, not the cancellation form.</div>
+    </div>
+    <div class="card" style="padding:16px 18px;">
+      <div class="dh">When Pulse flags a client high, how often do they leave?</div>
+      <div style="font-size:13px;margin:2px 0 10px;">${read2}</div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px">
+        <tr><th style="${th};text-align:left"></th><th style="${th}">High flags raised</th><th style="${th}">Left within 30 days</th><th style="${th}">Left within 60 days</th><th style="${th}">Flag cleared, client stayed</th><th style="${th}">Still high today</th></tr>
+        ${HG.map(hrow).join('')}</table></div>
+      <div style="font-size:11px;color:var(--muted2);margin-top:8px;">Each unbroken stretch of days at high counts as one flag. A flag is only judged once 30 (or 60) days have passed since it went up, or the client has left. ${esc(W.from)} to ${esc(W.through)}.</div>
+    </div>`;
+}
 function drawPO(){
   if(!PO)return;
   if(!PO.summary){
@@ -317,11 +351,11 @@ function drawPO(){
   const cancelRows=(PO.cancelled||[]).map(c=>{
     const flagged=c.cancelRisk==='high';
     return `<div class="inc"><div class="d">${esc(c.dischargedOn||'')} · predicted ${esc(c.predDate)} · ${esc(c.market||'')}${c.csm?' · '+esc(c.csm):''}</div>
-      <div class="t">${esc(c.name)} — ${flagged?'<span style="color:var(--teal-fg);font-weight:700;">✓ flagged '+esc(c.cancelRisk)+' ('+esc(c.cancelCategory)+')</span>':(c.cancelRisk==='medium'?'<span style="color:var(--amber-fg,#a16207);font-weight:700;">~ watch only (medium)</span>':'<span style="color:var(--red-fg);font-weight:700;">✗ missed (predicted '+esc(c.cancelRisk||'low')+')</span>')}${c.daysToCancel!=null?' · '+c.daysToCancel+'d after prediction':''}</div>
+      <div class="t">${esc(c.name)} — ${flagged?'<span style="color:var(--teal-fg);font-weight:700;">✓ flagged '+esc(c.cancelRisk)+' ('+esc(c.cancelCategory)+')</span>':(c.cancelRisk==='medium'?'<span style="color:var(--amber-fg,#a16207);font-weight:700;">~ watch only (medium)</span>':'<span style="color:var(--red-fg);font-weight:700;">✗ missed (predicted '+esc(c.cancelRisk||'low')+')</span>')}${c.warnDaysHigh!=null?' · high for '+c.warnDaysHigh+(c.warnAtLeast?'+':'')+' day'+(c.warnDaysHigh===1?'':'s')+' before leaving':(c.daysToCancel!=null?' · '+c.daysToCancel+'d after prediction':'')}</div>
       ${(c.cancelDrivers&&c.cancelDrivers.length)?`<div class="x">${c.cancelDrivers.map(esc).join(' · ')}</div>`:''}</div>`;
   }).join('');
   const openRows=(PO.highOpen||[]).slice(0,40).map(c=>`<div class="inc"><div class="d">flagged ${esc(c.predDate)} · ${esc(c.market||'')}${c.csm?' · '+esc(c.csm):''}</div><div class="t">${esc(c.name)} <span style="color:var(--muted);font-weight:400;">(${esc(c.cancelCategory)})</span></div></div>`).join('');
-  $('#poBody').innerHTML=`
+  $('#poBody').innerHTML=drawEarly(s)+`
     <div class="card" style="padding:16px 18px;margin-top:6px;">
       <div class="dh">Cancellations since tracking began — flagged vs missed</div>
       ${cancelRows||'<div class="inc"><span style="color:var(--muted2)">No cancellations observed yet — outcomes accrue as the days pass. Check back in a week or two.</span></div>'}
