@@ -393,7 +393,7 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:
 </div>
 
 <!-- Versioned so a cached copy of the core cannot outlive the page that depends on it (bump when the core gains a function this page calls). -->
-<script src="availability_core.js?v=20261202"></script>
+<script src="availability_core.js?v=20261215"></script>
 <script>
 var API='https://tribute-api-prod-bkc4hfcwf3f2f6bf.centralus-01.azurewebsites.net/api/vivProxy';
 // Availability parsing, the e/o shorthand and the extended-time-off rule live in
@@ -770,7 +770,7 @@ function renderTypeGroups(entries){
       if(e.certs&&e.certs.length)html+='<div class="cg-card-row"><span style="font-size:10px;font-weight:700;letter-spacing:.04em;color:var(--blue)">'+e.certs.map(function(c){return (CERT_LABEL[c]||c).toUpperCase();}).join(' · ')+'</span></div>';
       if(e.restricted)html+='<div class="cg-card-row"><span class="cg-card-restrict">⚕️ Medical restriction on file'+(e.restricted.date?' (form '+fmtReturnDate(e.restricted.date)+')':'')+'</span></div>';
       if(e.tuLong)html+='<div class="cg-card-row"><span class="cg-card-return">🕐 Temp unavailable — returns '+fmtReturnDate(e.tuLong.returns)+'</span></div>';
-      else if(e.tempUnavail)html+='<div class="cg-card-row"><span style="font-size:11px;color:var(--gray-500)">Away '+fmtReturnDate(e.tempUnavail.from)+'–'+fmtReturnDate(e.tempUnavail.until)+(e.tuDays?' ('+e.tuDays+'d)':'')+' — available otherwise</span></div>';
+      else if(e.tempUnavail)html+='<div class="cg-card-row"><span style="font-size:11px;color:var(--gray-500)">Away '+awayText(e.tempUnavail)+((e.tempUnavail.daysOut||e.tuDays)?' ('+(e.tempUnavail.daysOut||e.tuDays)+'d)':'')+' — available otherwise</span></div>';
       html+='<div class="cg-card-prefs">'+prefDot('🚗',e.drivesClients,'Drives')+prefDot('🐕',e.worksDogs,'Dogs')+prefDot('🐈',e.worksCats,'Cats')+prefDot('🚬',e.smokingOk,'Smoking')+'</div>';
       html+='</div>';
     });
@@ -1051,7 +1051,7 @@ function renderFinderResults(state){
       html+='<span class="result-type-badge '+css+'">'+e.type+'</span>';
       if(e.restricted)html+='<span style="font-size:10px;font-weight:700;color:var(--red)">⚕️ Restricted</span>';
       if(e.tuLong)html+='<span style="font-size:10px;font-weight:700;color:var(--purple)">🕐 Returns '+fmtReturnDate(e.tuLong.returns)+'</span>';
-      else if(e.tempUnavail)html+='<span style="font-size:10px;color:var(--gray-500)">Away '+fmtReturnDate(e.tempUnavail.from)+'–'+fmtReturnDate(e.tempUnavail.until)+'</span>';
+      else if(e.tempUnavail)html+='<span style="font-size:10px;color:var(--gray-500)">Away '+awayText(e.tempUnavail)+'</span>';
       if(e.gender)html+='<span style="font-size:10px;color:var(--gray-light)">'+e.gender+'</span>';
       if(e.phone)html+='<span style="font-size:10px"><a href="tel:'+esc(e.phone)+'" style="color:var(--orange);text-decoration:none">'+esc(e.phone)+'</a></span>';
       if(e._distance!==null)html+='<span style="font-size:10px;font-weight:600;color:'+(e._distance<=15?'var(--green)':e._distance<=30?'var(--amber)':'var(--red)')+'">'+(e._distApprox?'~':'')+e._distance+' mi'+(e._distApprox?'':' drive')+'</span>';
@@ -1075,6 +1075,11 @@ function prefDot(icon,val,label){
 function esc(s){
   if(!s)return '';
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+// Every separate run of days away, e.g. "Thu, Dec 24 to Fri, Dec 25, Thu, Dec 31".
+function awayText(tu){
+  var sp=(tu&&Array.isArray(tu.spans)&&tu.spans.length)?tu.spans:[[tu.from,tu.until]];
+  return sp.map(function(r){return r[0]===r[1]?fmtReturnDate(r[0]):fmtReturnDate(r[0])+'\u2013'+fmtReturnDate(r[1]);}).join(', ');
 }
 function fmtReturnDate(iso){
   if(!iso)return '?';
@@ -1208,8 +1213,7 @@ async function runStacker(){
     // Deliberately e.tempUnavail, not e.tuLong: a one-day absence still blocks its
     // own date even though it no longer hides the caregiver from the list. Also
     // bounded by from, so a spell that has not started yet stops blocking today.
-    if(e.tempUnavail&&e.tempUnavail.from&&dateStr>=e.tempUnavail.from&&dateStr<=e.tempUnavail.until)return;
-    if(e.tempUnavail&&!e.tempUnavail.from&&dateStr<=e.tempUnavail.until)return;
+    if(_AC.awayOnDate(e.tempUnavail,dateStr))return;
     candidateList.push({cgid2:e.id||'',cg2:null,avail:e,weeklyHrs:0});
     if(e.id)seen[e.id]=true;
     seen[e.name]=true;

@@ -164,6 +164,11 @@
   // decisions — this is the date one.
   function awayOnDate(tu, dateStr) {
     if (!tu || !dateStr) return false;
+    // spans = every separate run of days away. from/until is only the run that
+    // decides hiding, so a later single day off would be missed without this.
+    if (Array.isArray(tu.spans)) {
+      return tu.spans.some(function (r) { return r && dateStr >= r[0] && dateStr <= r[1]; });
+    }
     if (tu.from && dateStr >= tu.from && tu.until && dateStr <= tu.until) return true;
     if (!tu.from && tu.until && dateStr <= tu.until) return true;
     return false;
